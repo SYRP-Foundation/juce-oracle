@@ -71,7 +71,8 @@ def b1_lists_supported_kinds(c: Ctx):
     check("state/value_tree/listener" in kinds, f"kinds: {sorted(kinds)}")
     check(kinds["state/value_tree/listener"]["outputs"] == ["result.json"], "listener kind outputs")
     for prefix in ("maths/big_integer", "formats/wav", "formats/aiff", "formats/flac", "crypto/blow_fish",
-                   "crypto/rsa_key", "unlock/key_file", "formats/mp3", "midi/midi_file", "midi/ump"):
+                   "crypto/rsa_key", "unlock/key_file", "formats/mp3", "midi/midi_file", "midi/ump",
+                   "gfx/colours"):
         check(prefix in kinds, f"{prefix} missing from {sorted(kinds)}")
 
 
@@ -245,6 +246,16 @@ def b2_ump_conversions_are_recorded(c: Ctx):
     check(cases[3]["bytes_by_group"] == {"0": "f00102f7", "5": "f009f7"}, f"{cases}")
 
 
+def b2_colour_names_are_looked_up(c: Ctx):
+    src = write_scenario(c.fresh("b2_colours_src"), {"id": "gfx/colours/names", "names": ["lime", "black"], "steps": [
+        {"op": "colour_for_name", "each": "names"}, {"op": "colour_for_name", "args": ["not a colour"]}]})
+    out = c.fresh("b2_colours")
+    c.run("run", src, "--out", out)
+    seen = observed(out, json.loads((out / "manifest.json").read_text())["scenarios"][0])
+    check(seen[0] == {"name": "lime", "argb": "ff00ff00", "found": True}, f"{seen}")
+    check([(s["argb"], s["found"]) for s in seen[1:]] == [("ff000000", True), ("00000000", False)], f"{seen}")
+
+
 def b2_flac_writes_the_ramp(c: Ctx):
     out, manifest = c.run_fixtures("b2_flac_write")
     written, unlisted = observed(out, by_id(manifest)["formats/flac/fixture_write"])
@@ -302,6 +313,7 @@ def b2_mistyped_fields_are_errors(c: Ctx):
         "unlock/key_file/unknown_source": {"steps": [{**apply, "from": "nowhere"}]},
         "unlock/key_file/unknown_edit": {"steps": [{**apply, "text": "x", "edits": [{"cut": ["a", "b"]}]}]},
         "unlock/key_file/no_product": {"steps": [{"op": "apply", "name": "a", "text": "x"}]},
+        "gfx/colours/two_names": {"steps": [{"op": "colour_for_name", "args": ["red", "blue"]}]},
         "crypto/rsa_key/bad_value": {"steps": [{"op": "apply", "key": "11,ca1", "value": "xyz"}]},
     }
     src = c.fresh("b2_mistyped_src")

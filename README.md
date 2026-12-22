@@ -32,13 +32,12 @@ To reuse an existing JUCE clone, add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JU
 pinned commit).
 
 The runner links `juce_core`, `juce_events`, `juce_data_structures`, `juce_cryptography`,
-`juce_product_unlocking`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC and MP3 codecs) only. It is a
-headless console app: curl, web views and the splash screen are disabled, and no GUI, audio-device or
-graphics module is linked, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
-configure step probes for them and prints "not found"; that is harmless). On Linux, JUCE's build-time
-helper tool (`juceaide`, built during configure) does need the freetype and fontconfig headers:
-`sudo apt-get install libfreetype-dev libfontconfig1-dev`. Kinds that render images will add
-`juce_graphics`, which needs the same two packages.
+`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC and MP3
+codecs) only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI or
+audio-device module is linked, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
+configure step probes for them and prints "not found"; that is harmless). On Linux, `juce_graphics` and
+JUCE's build-time helper tool (`juceaide`, built during configure) do need the freetype and fontconfig
+headers: `sudo apt-get install libfreetype-dev libfontconfig1-dev`.
 
 ## Run
 
@@ -111,6 +110,7 @@ its explicit `"kind"` field if it has one.
 | `crypto/blow_fish` | `BlowFish` on word pairs and buffers (padding, byte order, bad buffers). | `result.json` |
 | `crypto/rsa_key` | `RSAKey` text form, `applyToValue`, and properties every created pair shares. | `result.json` |
 | `unlock/key_file` | `KeyGeneration` texts, and what `OnlineUnlockStatus::applyKeyFile` does with them, edited or not. | `result.json`, `generated.json` |
+| `gfx/colours` | Looks names up with `Colours::findColourForName`; `found` is false when JUCE gave the default back. | `result.json` |
 | `oracle/selftest` | Harness self-test (fixtures only): a triangle-wave WAV and a JSON summary. | `signal.wav`, `summary.json` |
 
 `result.json` for `state/value_tree/listener` holds `observed` (the calls in the order JUCE made them;
@@ -208,5 +208,5 @@ Only GitHub-owned actions are used, each pinned to a commit SHA; `scripts/lint_w
 | Behaviour | Tests |
 |---|---|
 | B1 runner built against JUCE 9.0.4 | `b1_runner_reports_juce_9_0_4`, `b1_lists_supported_kinds`, `b1_cli_usage_errors_exit_2` |
-| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_mp3_reads_files_beside_the_scenario`, `b2_midi_files_are_read_and_written`, `b2_ump_conversions_are_recorded`, `b2_crypto_records_layouts`, `b2_key_files_are_generated_and_applied`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
+| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_mp3_reads_files_beside_the_scenario`, `b2_midi_files_are_read_and_written`, `b2_ump_conversions_are_recorded`, `b2_colour_names_are_looked_up`, `b2_crypto_records_layouts`, `b2_key_files_are_generated_and_applied`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
 | B3 publishing | `b3_workflow_lint` (skipped without PyYAML), `b3_release_dry_run` |

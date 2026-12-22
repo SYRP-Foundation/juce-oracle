@@ -82,6 +82,7 @@ std::unique_ptr<ScenarioKind> makeUmpKind();
 std::unique_ptr<ScenarioKind> makeBlowFishKind();
 std::unique_ptr<ScenarioKind> makeRsaKeyKind();
 std::unique_ptr<ScenarioKind> makeKeyFileKind();
+std::unique_ptr<ScenarioKind> makeColoursKind();
 
 /** Runs one "unlock/key_file" step, read from a file holding { "step", "text" }, and prints what it gave.
     The kind runs every step through this, in a child process. Returns an exit code. */

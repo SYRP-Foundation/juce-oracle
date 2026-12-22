@@ -38,6 +38,7 @@ target_sources(juce-oracle PRIVATE
     src/kinds/AudioFiles.cpp
     src/kinds/BigIntegerKind.cpp
     src/kinds/ChildStep.cpp
+    src/kinds/ColoursKind.cpp
     src/kinds/CryptoKinds.cpp
     src/kinds/FlacFormatKind.cpp
     src/kinds/KeyFileKind.cpp
@@ -72,6 +73,7 @@ target_link_libraries(juce-oracle
         juce::juce_core
         juce::juce_events
         juce::juce_data_structures
+        juce::juce_graphics
         juce::juce_cryptography
         juce::juce_product_unlocking
     PUBLIC

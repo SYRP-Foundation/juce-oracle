@@ -31,6 +31,7 @@ std::vector<std::unique_ptr<ScenarioKind>> makeAllKinds()
     kinds.push_back (makeBlowFishKind());
     kinds.push_back (makeRsaKeyKind());
     kinds.push_back (makeKeyFileKind());
+    kinds.push_back (makeColoursKind());
     kinds.push_back (makeSelfTestKind());
     // New kinds: add one line here and the source file to CMakeLists.txt.
     return kinds;
