@@ -46,7 +46,8 @@ public:
     /** The output files this kind writes for each scenario, for `juce-oracle kinds`. */
     virtual juce::StringArray getOutputs() const = 0;
 
-    virtual Outcome run (const juce::var& scenario, OutputSink& sink) = 0;
+    /** scenarioFile is where the scenario was read from, for kinds that need files beside it. */
+    virtual Outcome run (const juce::var& scenario, const juce::File& scenarioFile, OutputSink& sink) = 0;
 };
 
 /** Every kind the oracle knows. Registration is one line in ScenarioKind.cpp. */
@@ -58,7 +59,23 @@ ScenarioKind* findKind (const std::vector<std::unique_ptr<ScenarioKind>>& kinds,
                         const juce::String& scenarioId,
                         const juce::String& explicitKind);
 
+/** For kinds that only observe: writes result.json with the scenario id, kind, JUCE tag and the records
+    in "observed", then compares nothing and passes. */
+Outcome writeObservations (const juce::var& scenario, const juce::String& kind,
+                           const juce::Array<juce::var>& observed, OutputSink& sink);
+
 // Factories, one per kind (each defined next to its kind).
 std::unique_ptr<ScenarioKind> makeValueTreeListenerKind();
 std::unique_ptr<ScenarioKind> makeSelfTestKind();
+std::unique_ptr<ScenarioKind> makeBigIntegerKind();
+
+/** Runs one step of a "maths/big_integer" scenario and prints { "result": ... }. The kind runs steps that
+    may never return through this, in a child process it can kill. Returns an exit code. */
+int runBigIntegerStep (const juce::File& scenarioFile, int stepIndex);
+
+std::unique_ptr<ScenarioKind> makeWavFormatKind();
+std::unique_ptr<ScenarioKind> makeAiffFormatKind();
+std::unique_ptr<ScenarioKind> makeFlacFormatKind();
+std::unique_ptr<ScenarioKind> makeBlowFishKind();
+std::unique_ptr<ScenarioKind> makeRsaKeyKind();
 } // namespace oracle

@@ -1,0 +1,21 @@
+{
+  "id": "maths/big_integer/fixture_operations",
+  "title": "Every group of operations on operands small enough to check by hand",
+  "values": {"five": {"base": 10, "text": "5"}, "seven": {"base": 10, "text": "7"}, "neg": {"base": 16, "text": "-ff"}},
+  "steps": [
+    {"op": "add", "args": ["five", "neg"]},
+    {"op": "divideBy", "args": ["neg", "seven"]},
+    {"op": "compare", "args": ["neg", "five"]},
+    {"op": "isNegative", "args": ["neg"]},
+    {"op": "toInt64", "args": ["neg"]},
+    {"op": "getBit", "args": ["five", 1]},
+    {"op": "flipBit", "args": ["five", 1]},
+    {"op": "setBitRangeAsInt", "args": ["five", 4, 8, 255]},
+    {"op": "toString", "args": ["neg", 10, 6]},
+    {"op": "parseString", "args": [{"literal": "FF"}, 16]},
+    {"op": "toMemoryBlock", "args": ["neg"]},
+    {"op": "loadFromMemoryBlock", "args": [{"literal": "0201"}]},
+    {"op": "exponentModulo", "args": ["five", "five", "seven"]},
+    {"op": "findGreatestCommonDivisor", "args": ["five", "seven"]}
+  ]
+}

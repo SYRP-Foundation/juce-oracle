@@ -1,0 +1,8 @@
+{
+  "id": "formats/flac/fixture_write",
+  "title": "The ramp survives a 24-bit write; an unlisted quality is recorded, not run",
+  "steps": [
+    {"op": "write", "sample_rate": 48000, "channels": 2, "bits": 24, "frames": 300, "quality": 5},
+    {"op": "write", "sample_rate": 48000, "channels": 1, "bits": 16, "frames": 10, "quality": 99}
+  ]
+}

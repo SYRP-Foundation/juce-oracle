@@ -6,6 +6,7 @@ usage: oracle_tests.py <test-name> <path-to-juce-oracle> <work-dir> [scenarios-d
 Exit 0 pass, 1 fail, 77 skipped."""
 import hashlib
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -34,8 +35,9 @@ class Ctx:
     def __init__(self, exe: Path, work: Path, scenarios: Path | None):
         self.exe, self.work, self.scenarios = exe, work, scenarios
 
-    def run(self, *args, expect_code=0):
-        p = subprocess.run([str(self.exe), *map(str, args)], capture_output=True, text=True)
+    def run(self, *args, expect_code=0, env=None):
+        p = subprocess.run([str(self.exe), *map(str, args)], capture_output=True, text=True, encoding="utf-8",
+                           env={**os.environ, **(env or {})})
         check(p.returncode == expect_code,
               f"{args}: exit {p.returncode}, expected {expect_code}\nstdout:{p.stdout}\nstderr:{p.stderr}")
         return p
@@ -67,6 +69,9 @@ def b1_lists_supported_kinds(c: Ctx):
     kinds = {k["prefix"]: k for k in json.loads(c.run("kinds").stdout)}
     check("state/value_tree/listener" in kinds, f"kinds: {sorted(kinds)}")
     check(kinds["state/value_tree/listener"]["outputs"] == ["result.json"], "listener kind outputs")
+    for prefix in ("maths/big_integer", "formats/wav", "formats/aiff", "formats/flac", "crypto/blow_fish",
+                   "crypto/rsa_key"):
+        check(prefix in kinds, f"{prefix} missing from {sorted(kinds)}")
 
 
 def b1_cli_usage_errors_exit_2(c: Ctx):
@@ -94,6 +99,164 @@ def b2_value_tree_listener_fixtures_run(c: Ctx):
     check(result["observed"] == [] and result["check"]["unmatched_expected"] == [0], f"{result}")
 
 
+def observed(out: Path, entry: dict) -> list:
+    check(entry["status"] == "pass", f"{entry}")
+    return json.loads((out / entry["outputs"][0]["path"]).read_text(encoding="utf-8"))["observed"]
+
+
+def write_scenario(root: Path, scenario: dict) -> Path:
+    path = root / (scenario["id"] + ".json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(scenario), encoding="utf-8")
+    return path
+
+
+def b2_big_integer_records_every_step(c: Ctx):
+    out, manifest = c.run_fixtures("b2_big_integer")
+    steps = observed(out, by_id(manifest)["maths/big_integer/fixture_operations"])
+    results = [s["result"] for s in steps]
+    # Negative operands are the numbers written in the scenario: 5 + -255, -255 / 7 and so on.
+    check(results == ["-fa", ["-24", "-3"], -1, True, -255, False, "7", "ff5", "-000255", "ff", "ff", "102", "3", "1"],
+          f"{results}")
+
+
+def b2_big_integer_steps_that_never_return_time_out(c: Ctx):
+    scenario = {"id": "maths/big_integer/endless", "values": {"a": {"base": 10, "text": "12"},
+                                                                "b": {"base": 10, "text": "-9"}},
+                "steps": [{"op": "findGreatestCommonDivisor", "args": ["a", "b"]},
+                          {"op": "findGreatestCommonDivisor", "args": ["a", "a"]}]}
+    src = write_scenario(c.fresh("b2_endless_src"), scenario)
+    out = c.fresh("b2_endless")
+    c.run("run", src, "--out", out, env={"JUCE_ORACLE_TEST_STEP_LIMIT_MS": "3000"})
+    steps = observed(out, json.loads((out / "manifest.json").read_text())["scenarios"][0])
+    check(steps[0].get("timed_out") is True and "result" not in steps[0], f"{steps[0]}")
+    check(steps[1]["result"] == "c", f"{steps[1]}")
+
+
+def b2_wav_reads_built_files_and_writes(c: Ctx):
+    out, manifest = c.run_fixtures("b2_wav_format")
+    pcm16, cut, written = observed(out, by_id(manifest)["formats/wav/fixture_read_and_write"])
+    check(pcm16["read"]["samples_f32"] == [[0.5, -0.5]] and pcm16["read"]["sample_rate"] == 8000, f"{pcm16}")
+    check(cut["read"] == {"opened": False}, f"{cut}")
+    file = bytes.fromhex(written["file_hex"])
+    check(file[:4] == b"RIFF" and struct.unpack_from("<I", file, 4)[0] == len(file) - 8, "written RIFF header")
+    check(written["read"]["samples_f32"] == [[0.5, -0.5], [0.25, -1.0]], f"{written['read']}")
+    check(written["read"]["metadata_values"]["INAM"] == "Title", f"{written['read']['metadata_values']}")
+
+
+def b2_aiff_writes_and_records_requested_fields(c: Ctx):
+    out, manifest = c.run_fixtures("b2_aiff")
+    (step,) = observed(out, by_id(manifest)["formats/aiff/fixture_write"])
+    check(step["read"]["samples_f32"] == [[0.5, -0.5, 0.25, -1.0]] and "channel_layout" not in step["read"], f"{step}")
+    meta = step["read"]["metadata_values"]
+    check(meta["CueLabel0Text"] == "start" and meta["CueNote0Text"] == "c", f"{meta}")
+    # The loop ends at a position without a cue, so it gets a marker of its own.
+    check((meta["Loop0EndIdentifier"], meta["Cue1Identifier"], meta["Cue1Offset"]) == ("2", "2", "3"), f"{meta}")
+    check(step["text_without_a_key"] == ["title"], f"{step}")
+
+
+def b2_truncated_audio_is_reproducible(c: Ctx):
+    # Four 16-bit samples are declared, but the file ends inside the third.
+    comm = b"COMM" + struct.pack(">IhIh", 18, 1, 4, 16) + bytes.fromhex("400eac44000000000000")
+    body = b"AIFF" + comm + b"SSND" + struct.pack(">III", 16, 0, 0) + bytes.fromhex("4000c0007f")
+    sid = "formats/aiff/truncated"
+    src = write_scenario(c.fresh("b2_truncated_src"), {
+        "id": sid, "op": "read", "input_hex": (b"FORM" + struct.pack(">I", len(body)) + body).hex(),
+        "record": ["opened", "samples_f32"]})
+    others = sorted((FIXTURES / "scenarios" / "formats").rglob("*.json"))
+    results = []
+    # MALLOC_PERTURB_ changes what fresh memory holds with glibc, and does nothing elsewhere.
+    for name, files, perturb in (("alone", [src], "0"), ("after", [*others, src], "0"), ("perturbed", [src], "170")):
+        out = c.fresh("b2_truncated_" + name)
+        c.run("run", *files, "--out", out, env={"MALLOC_PERTURB_": perturb})
+        results.append((out / "scenarios" / sid / "result.json").read_bytes())
+    check(len(set(results)) == 1, f"{results}")
+    read = json.loads(results[0])["observed"][0]["read"]
+    # What JUCE made from uninitialised memory is null, and counted.
+    check(0 < read["samples_f32"][0].count(None) == read["undetermined_samples"], f"{read}")
+
+
+def constant_flac(value: int, frames: int) -> bytes:
+    """A one-frame mono 16-bit 44.1 kHz FLAC file holding one constant subframe."""
+    def crc(data, poly, bits):
+        reg = 0
+        for byte in data:
+            reg ^= byte << (bits - 8)
+            for _ in range(8):
+                reg = ((reg << 1) ^ (poly if reg >> (bits - 1) else 0)) & ((1 << bits) - 1)
+        return reg.to_bytes(bits // 8, "big")
+
+    info = struct.pack(">HH", frames, frames) + bytes(6)
+    info += ((44100 << 44) | (0 << 41) | (15 << 36) | frames).to_bytes(8, "big") + bytes(16)
+    header = bytes([0xFF, 0xF8, 0x69, 0x08, 0x00, frames - 1])
+    frame = header + crc(header, 0x07, 8) + b"\x00" + struct.pack(">h", value)
+    return b"fLaC" + bytes([0x80, 0, 0, 34]) + info + frame + crc(frame, 0x8005, 16)
+
+
+def b2_flac_reads_files_beside_the_scenario(c: Ctx):
+    src = c.fresh("b2_flac_src")
+    step = {"op": "read", "file": "inputs/constant.flac", "ranges": [[0, 4], [-2, 4], [30, 4]]}
+    write_scenario(src, {"id": "formats/flac/constant", "steps": [step]})
+    write_scenario(src, {"id": "formats/flac/missing", "steps": [{**step, "file": "inputs/missing.flac"}]})
+    write_scenario(src, {"id": "formats/flac/outside", "steps": [{**step, "file": "inputs/../../secret.flac"}]})
+    data = constant_flac(8192, 32)
+    (src / "formats/flac/inputs").mkdir()
+    (src / "formats/flac/inputs/constant.flac").write_bytes(data)
+    out = c.fresh("b2_flac")
+    c.run("run-all", src, "--out", out, expect_code=1)
+    entries = by_id(json.loads((out / "manifest.json").read_text()))
+    (read,) = observed(out, entries["formats/flac/constant"])
+    check(read["file_sha256"] == hashlib.sha256(data).hexdigest(), f"{read}")
+    check([r["samples_f32"] for r in read["read"]["ranges"]] ==
+          [[[0.25] * 4], [[0, 0, 0.25, 0.25]], [[0.25, 0.25, 0, 0]]], f"{read}")
+    check(entries["formats/flac/missing"]["status"] == entries["formats/flac/outside"]["status"] == "error", f"{entries}")
+
+
+def b2_flac_writes_the_ramp(c: Ctx):
+    out, manifest = c.run_fixtures("b2_flac_write")
+    written, unlisted = observed(out, by_id(manifest)["formats/flac/fixture_write"])
+    half = 1 << 23
+    ramp = [[((i * (37 + 6 * ch) + 1000 * ch) % (2 * half) - half) / half for i in range(300)] for ch in range(2)]
+    check(written["read"]["samples_f32"] == ramp, "decoded samples are not the ramp")
+    check(unlisted["quality_supported"] is False and "read" not in unlisted, f"{unlisted}")
+
+
+def b2_crypto_records_layouts(c: Ctx):
+    out, manifest = c.run_fixtures("b2_crypto")
+    fish = observed(out, by_id(manifest)["crypto/blow_fish/buffer_layout"])
+    check(fish[0]["result"] == [0x4EF99745, 0x6198DD78], "published all-zero Blowfish vector")
+    check(all(len(s["result"]) // 2 == len(s["data"]) // 2 // 8 * 8 + 8 for s in fish if s["op"] == "encrypt"), f"{fish}")
+    rsa = observed(out, by_id(manifest)["crypto/rsa_key/text_form"])
+    applied = {(s["key"], s["value"]): int(s["result"], 16) for s in rsa if s["op"] == "apply"}
+    check(applied["11,ca1", "41"] == pow(0x41, 17, 3233) and applied["19d,ca1", "ae6"] == 0x41, f"{applied}")
+    check(all(s["round_trips"] for s in rsa if s["op"] == "create_key_pair"), f"{rsa}")
+
+
+def b2_mistyped_fields_are_errors(c: Ctx):
+    values = {"a": {"base": 10, "text": "1"}}
+    cases = {
+        "maths/big_integer/unknown_op": {"values": values, "steps": [{"op": "cube", "args": ["a"]}]},
+        "maths/big_integer/unknown_value": {"values": values, "steps": [{"op": "negate", "args": ["b"]}]},
+        "maths/big_integer/too_few_args": {"values": values, "steps": [{"op": "add", "args": ["a"]}]},
+        "maths/big_integer/wide_index": {"values": values, "steps": [{"op": "getBit", "args": ["a", 1 << 32]}]},
+        "formats/wav/odd_hex": {"files": {"f": {"chunks": [{"id": "data", "hex": "abc"}]}}, "steps": []},
+        "formats/wav/unknown_metadata": {"files": {}, "steps": [{"op": "write", "args": [{
+            "sample_rate": 48000, "layout": "mono", "bits_per_sample": 16, "float": False,
+            "metadata": {"nope": "x"}, "channels": [[0.0]]}]}]},
+        "formats/aiff/unknown_field": {"op": "read", "input_hex": "464f524d", "record": ["colour"]},
+        "formats/flac/unknown_op": {"steps": [{"op": "transcode"}]},
+        "crypto/blow_fish/long_key": {"steps": [{"op": "encrypt", "key": "00" * 73, "data": ""}]},
+        "crypto/rsa_key/bad_value": {"steps": [{"op": "apply", "key": "11,ca1", "value": "xyz"}]},
+    }
+    src = c.fresh("b2_mistyped_src")
+    for sid, body in cases.items():
+        write_scenario(src, {"id": sid, **body})
+    out = c.fresh("b2_mistyped")
+    c.run("run-all", src, "--out", out, expect_code=1)
+    statuses = {e["id"]: e["status"] for e in json.loads((out / "manifest.json").read_text())["scenarios"]}
+    check(statuses == dict.fromkeys(cases, "error"), f"{statuses}")
+
+
 def b2_selftest_writes_valid_wav(c: Ctx):
     out, manifest = c.run_fixtures("b2_wav")
     entry = by_id(manifest)["oracle/selftest/triangle_stereo"]
@@ -116,8 +279,8 @@ def b2_manifest_hashes_match_outputs(c: Ctx):
     out, manifest = c.run_fixtures("b2_manifest")
     problems = verify_output.verify(out, FIXTURES / "scenarios")
     check(not problems, "; ".join(problems))
-    check(manifest["scenario_set"]["count"] == 3, "schema files must not count as scenarios")
-    check(manifest["summary"] == {"error": 0, "fail": 1, "pass": 2, "unsupported": 0}, f"{manifest['summary']}")
+    check(manifest["scenario_set"]["count"] == 9, "schema files must not count as scenarios")
+    check(manifest["summary"] == {"error": 0, "fail": 1, "pass": 8, "unsupported": 0}, f"{manifest['summary']}")
 
 
 def b2_scenario_set_hash_matches_reference(c: Ctx):
@@ -252,7 +415,7 @@ def b3_release_dry_run(c: Ctx):
                                        "juce-oracle-macos-arm64.tar.gz", "manifest-linux-x64.json",
                                        "manifest-macos-arm64.json", "release.json"]), f"{release['assets']}")
     cross = json.loads((staging / "cross-platform.json").read_text())
-    check(cross["identical"] and cross["outputs_compared"] == 4, f"{cross}")
+    check(cross["identical"] and cross["outputs_compared"] == 10, f"{cross}")
 
     # An existing release: identical manifests skip the upload; differing ones fail unless --replace.
     existing = c.fresh("b3_existing")
@@ -264,6 +427,8 @@ def b3_release_dry_run(c: Ctx):
     p = subprocess.run(base, capture_output=True, text=True)
     check(p.returncode == 0 and "nothing to upload" in p.stdout and "dry-run: gh release upload" not in p.stdout,
           p.stdout + p.stderr)
+    pristine = c.fresh("b3_pristine")
+    shutil.copytree(existing, pristine)
     changed = json.loads((existing / "manifest-linux-x64.json").read_text())
     victim = next(e for e in changed["scenarios"] if e["outputs"])
     victim["outputs"][0]["sha256"] = "f" * 64
@@ -271,6 +436,23 @@ def b3_release_dry_run(c: Ctx):
     p = subprocess.run(base, capture_output=True, text=True)
     check(p.returncode == 1 and "refusing to overwrite" in p.stderr and "differs: linux-x64" in p.stderr,
           p.stdout + p.stderr)
+
+    # A scenario that was unsupported and now has outputs changes nothing already published: allowed.
+    grown = json.loads((artifacts / "linux-x64" / "manifest.json").read_text())
+    entry = next(e for e in grown["scenarios"] if e["outputs"])
+    entry["status"], entry["outputs"] = "unsupported", []
+    supported = c.fresh("b3_supported")
+    shutil.copytree(pristine, supported)
+    (supported / "manifest-linux-x64.json").write_text(json.dumps(grown))
+    p = subprocess.run([*base[:-1], str(supported)], capture_output=True, text=True)
+    check(p.returncode == 0 and f"newly supported: linux-x64: {entry['id']}" in p.stdout
+          and "gh release upload" in p.stdout, p.stdout + p.stderr)
+    # The other way round, or together with a changed output, it is still refused.
+    grown["scenarios"][-1]["outputs"] = [{"path": "x", "sha256": "0" * 64, "bytes": 1}]
+    (supported / "manifest-linux-x64.json").write_text(json.dumps(grown))
+    p = subprocess.run([*base[:-1], str(supported)], capture_output=True, text=True)
+    check(p.returncode == 1 and "refusing to overwrite" in p.stderr, p.stdout + p.stderr)
+
     p = subprocess.run(base + ["--replace"], capture_output=True, text=True)
     check(p.returncode == 0 and "gh release upload" in p.stdout and "--clobber" in p.stdout, p.stdout + p.stderr)
 

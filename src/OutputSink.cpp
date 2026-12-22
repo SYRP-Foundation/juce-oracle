@@ -54,9 +54,9 @@ bool OutputSink::writeBytes (const juce::String& name, const juce::MemoryBlock& 
     return true;
 }
 
-bool OutputSink::writeJson (const juce::String& name, const juce::var& value)
+bool OutputSink::writeJson (const juce::String& name, const juce::var& value, JsonLayout layout)
 {
-    const auto text = toCanonicalJson (value).toStdString();
+    const auto text = toCanonicalJson (value, layout);
     return writeBytes (name, juce::MemoryBlock (text.data(), text.size()));
 }
 

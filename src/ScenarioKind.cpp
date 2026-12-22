@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "ScenarioKind.h"
 
+#include "Json.h"
+
 namespace oracle
 {
 juce::String toString (Outcome::Status s)
@@ -19,9 +21,29 @@ std::vector<std::unique_ptr<ScenarioKind>> makeAllKinds()
 {
     std::vector<std::unique_ptr<ScenarioKind>> kinds;
     kinds.push_back (makeValueTreeListenerKind());
+    kinds.push_back (makeBigIntegerKind());
+    kinds.push_back (makeWavFormatKind());
+    kinds.push_back (makeAiffFormatKind());
+    kinds.push_back (makeFlacFormatKind());
+    kinds.push_back (makeBlowFishKind());
+    kinds.push_back (makeRsaKeyKind());
     kinds.push_back (makeSelfTestKind());
     // New kinds: add one line here and the source file to CMakeLists.txt.
     return kinds;
+}
+
+Outcome writeObservations (const juce::var& scenario, const juce::String& kind,
+                           const juce::Array<juce::var>& observed, OutputSink& sink)
+{
+    auto result = makeObject();
+    set (result, "id", scenario["id"]);
+    set (result, "kind", kind);
+    set (result, "juce_tag", JUCE_ORACLE_JUCE_TAG);
+    set (result, "observed", observed);
+
+    if (! sink.writeJson ("result.json", result, JsonLayout::numbersOnOneLine))
+        return Outcome::error (sink.getLastError());
+    return Outcome::pass();
 }
 
 ScenarioKind* findKind (const std::vector<std::unique_ptr<ScenarioKind>>& kinds,

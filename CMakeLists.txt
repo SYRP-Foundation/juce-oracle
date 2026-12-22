@@ -30,11 +30,18 @@ target_sources(juce-oracle PRIVATE
     src/Main.cpp
     src/Hashing.cpp
     src/Json.cpp
+    src/MemoryFill.cpp
     src/OutputSink.cpp
     src/Runner.cpp
     src/ScenarioKind.cpp
+    src/kinds/AiffFormatKind.cpp
+    src/kinds/AudioFiles.cpp
+    src/kinds/BigIntegerKind.cpp
+    src/kinds/CryptoKinds.cpp
+    src/kinds/FlacFormatKind.cpp
     src/kinds/SelfTestKind.cpp
-    src/kinds/ValueTreeListenerKind.cpp)
+    src/kinds/ValueTreeListenerKind.cpp
+    src/kinds/WavFormatKind.cpp)
 
 target_include_directories(juce-oracle PRIVATE src)
 
@@ -47,11 +54,17 @@ target_compile_definitions(juce-oracle PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_LOAD_CURL_SYMBOLS_LAZILY=0
     JUCE_STANDALONE_APPLICATION=1
+    # Only the WAV, AIFF and FLAC codecs are used.
+    JUCE_USE_OGGVORBIS=0
+    JUCE_USE_MP3AUDIOFORMAT=0
+    JUCE_USE_LAME_AUDIO_FORMAT=0
+    JUCE_USE_WINDOWS_MEDIA_FORMAT=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_MODAL_LOOPS_PERMITTED=0)
 
 target_link_libraries(juce-oracle
     PRIVATE
+        juce::juce_audio_formats
         juce::juce_core
         juce::juce_events
         juce::juce_data_structures

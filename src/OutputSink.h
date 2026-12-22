@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #pragma once
 
+#include "Json.h"
+
 #include <juce_core/juce_core.h>
 
 #include <vector>
@@ -24,7 +26,7 @@ public:
     OutputSink (juce::File outputRoot, juce::String scenarioDirectory);
 
     /** Writes a JSON document (see toCanonicalJson). */
-    bool writeJson (const juce::String& name, const juce::var& value);
+    bool writeJson (const juce::String& name, const juce::var& value, JsonLayout layout = JsonLayout::onePerLine);
 
     /** Writes a 32-bit float WAV file (WAVE_FORMAT_IEEE_FLOAT), channels interleaved.
         channels[c][i] is sample i of channel c; all channels must have the same length. */

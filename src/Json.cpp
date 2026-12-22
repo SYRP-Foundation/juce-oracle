@@ -3,67 +3,76 @@
 
 #include <charconv>
 #include <cmath>
+#include <string>
 
 namespace oracle
 {
 namespace
 {
-void appendIndent (juce::String& out, int depth)
+void appendIndent (std::string& out, int depth)
 {
-    out << juce::String::repeatedString ("  ", depth);
+    out.append ((size_t) depth * 2, ' ');
 }
 
-void appendString (juce::String& out, const juce::String& s)
+void appendString (std::string& out, const juce::String& s)
 {
-    out << '"';
+    out += '"';
     for (auto p = s.getCharPointer(); ! p.isEmpty();)
     {
         const auto c = p.getAndAdvance();
         switch (c)
         {
-            case '"':  out << "\\\""; break;
-            case '\\': out << "\\\\"; break;
-            case '\n': out << "\\n"; break;
-            case '\r': out << "\\r"; break;
-            case '\t': out << "\\t"; break;
-            case '\b': out << "\\b"; break;
-            case '\f': out << "\\f"; break;
+            case '"':  out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
             default:
                 if (c < 0x20)
-                    out << "\\u" << juce::String::toHexString ((int) c).paddedLeft ('0', 4);
+                    out += ("\\u" + juce::String::toHexString ((int) c).paddedLeft ('0', 4)).toStdString();
                 else
-                    out << juce::String::charToString (c);
+                    out += juce::String::charToString (c).toStdString();
         }
     }
-    out << '"';
+    out += '"';
 }
 
-void appendDouble (juce::String& out, double d)
+void appendDouble (std::string& out, double d)
 {
     if (! std::isfinite (d))
     {
-        out << "null";
+        out += "null";
         return;
     }
 
     char buffer[64] {};
     const auto r = std::to_chars (buffer, buffer + sizeof (buffer) - 1, d);
-    juce::String text (buffer, (size_t) (r.ptr - buffer));
+    std::string text (buffer, (size_t) (r.ptr - buffer));
 
-    if (! text.containsAnyOf (".eE"))
-        text << ".0";
+    if (text.find_first_of (".eE") == std::string::npos)
+        text += ".0";
 
-    out << text;
+    out += text;
 }
 
-void appendValue (juce::String& out, const juce::var& v, int depth)
+bool isNumberList (const juce::Array<juce::var>& array)
+{
+    for (const auto& v : array)
+        if (! (v.isVoid() || v.isInt() || v.isInt64() || v.isDouble()))
+            return false;
+    return true;
+}
+
+void appendValue (std::string& out, const juce::var& v, int depth, JsonLayout layout)
 {
     if (v.isVoid() || v.isUndefined())
-        out << "null";
+        out += "null";
     else if (v.isBool())
-        out << (static_cast<bool> (v) ? "true" : "false");
+        out += (static_cast<bool> (v) ? "true" : "false");
     else if (v.isInt() || v.isInt64())
-        out << juce::String (static_cast<juce::int64> (v));
+        out += std::to_string (static_cast<juce::int64> (v));
     else if (v.isDouble())
         appendDouble (out, static_cast<double> (v));
     else if (v.isString())
@@ -72,54 +81,67 @@ void appendValue (juce::String& out, const juce::var& v, int depth)
     {
         if (array->isEmpty())
         {
-            out << "[]";
+            out += "[]";
             return;
         }
 
-        out << "[\n";
+        if (layout == JsonLayout::numbersOnOneLine && isNumberList (*array))
+        {
+            out += "[";
+            for (int i = 0; i < array->size(); ++i)
+            {
+                if (i > 0)
+                    out += ", ";
+                appendValue (out, array->getReference (i), depth, layout);
+            }
+            out += "]";
+            return;
+        }
+
+        out += "[\n";
         for (int i = 0; i < array->size(); ++i)
         {
             appendIndent (out, depth + 1);
-            appendValue (out, array->getReference (i), depth + 1);
-            out << (i + 1 < array->size() ? ",\n" : "\n");
+            appendValue (out, array->getReference (i), depth + 1, layout);
+            out += (i + 1 < array->size() ? ",\n" : "\n");
         }
         appendIndent (out, depth);
-        out << "]";
+        out += "]";
     }
     else if (auto* object = v.getDynamicObject())
     {
         const auto& props = object->getProperties();
         if (props.isEmpty())
         {
-            out << "{}";
+            out += "{}";
             return;
         }
 
-        out << "{\n";
+        out += "{\n";
         for (int i = 0; i < props.size(); ++i)
         {
             appendIndent (out, depth + 1);
             appendString (out, props.getName (i).toString());
-            out << ": ";
-            appendValue (out, props.getValueAt (i), depth + 1);
-            out << (i + 1 < props.size() ? ",\n" : "\n");
+            out += ": ";
+            appendValue (out, props.getValueAt (i), depth + 1, layout);
+            out += (i + 1 < props.size() ? ",\n" : "\n");
         }
         appendIndent (out, depth);
-        out << "}";
+        out += "}";
     }
     else
     {
         // Binary blobs, methods and other var kinds never appear in oracle outputs.
-        out << "null";
+        out += "null";
     }
 }
 } // namespace
 
-juce::String toCanonicalJson (const juce::var& value)
+std::string toCanonicalJson (const juce::var& value, JsonLayout layout)
 {
-    juce::String out;
-    appendValue (out, value, 0);
-    out << "\n";
+    std::string out;
+    appendValue (out, value, 0, layout);
+    out += "\n";
     return out;
 }
 

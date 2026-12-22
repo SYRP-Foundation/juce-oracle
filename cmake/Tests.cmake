@@ -7,6 +7,15 @@ set(JUCE_ORACLE_TESTS
     b1_lists_supported_kinds
     b1_cli_usage_errors_exit_2
     b2_value_tree_listener_fixtures_run
+    b2_big_integer_records_every_step
+    b2_big_integer_steps_that_never_return_time_out
+    b2_wav_reads_built_files_and_writes
+    b2_aiff_writes_and_records_requested_fields
+    b2_truncated_audio_is_reproducible
+    b2_flac_reads_files_beside_the_scenario
+    b2_flac_writes_the_ramp
+    b2_crypto_records_layouts
+    b2_mistyped_fields_are_errors
     b2_selftest_writes_valid_wav
     b2_manifest_hashes_match_outputs
     b2_scenario_set_hash_matches_reference
