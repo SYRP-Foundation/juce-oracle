@@ -13,22 +13,33 @@ namespace oracle
 {
 using Channels = std::vector<std::vector<float>>;
 
-/** Opens the bytes with the format; null when JUCE makes no reader. */
-std::unique_ptr<juce::AudioFormatReader> openReader (juce::AudioFormat& format, const juce::MemoryBlock& bytes);
+/** The bytes opened with the format twice, while uninitialised memory held two different patterns: JUCE can
+    report values it never read from the file, and those differ between the two. */
+struct OpenedFile
+{
+    OpenedFile (juce::AudioFormat& format, const juce::MemoryBlock& bytes);
 
-/** Reads frames [start, start + frames) and returns { "ok", "samples_f32" }: one array of numbers per
-    channel. A sample JUCE left untouched in the destination buffer is null, and non-finite samples are
-    the strings "nan", "inf" and "-inf". Ranges above a size limit are not read: "samples_f32" is then
-    null and "omitted" says why. */
-juce::var readSamples (juce::AudioFormatReader& reader, juce::int64 start, juce::int64 frames);
+    /** False when JUCE makes no reader. */
+    bool isOpen() const { return readers[0] != nullptr && readers[1] != nullptr; }
+
+    std::unique_ptr<juce::AudioFormatReader> readers[2];
+};
+
+/** Reads frames [start, start + frames) of an open file and returns { "ok", "samples_f32" }: one array of
+    numbers per channel. A sample that depends on what memory held before the read (JUCE left it untouched, or
+    made it from uninitialised memory) is null, and "undetermined_samples" counts those, when there are any.
+    Non-finite samples are the strings "nan", "inf" and "-inf". Ranges above a size limit are not read:
+    "samples_f32" is then null and "omitted" says why. */
+juce::var readSamples (const OpenedFile& file, juce::int64 start, juce::int64 frames);
 
 /** Everything a reader reports, in a fixed order: "opened", then (if a reader was made) "sample_rate",
     "num_channels", "channel_layout", "bits_per_sample", "uses_floating_point_data",
-    "length_in_samples" and "metadata_values" (keys sorted; past 1000 pairs, "metadata_pairs_omitted" counts the rest). */
-juce::var describeReader (juce::AudioFormatReader* reader);
+    "length_in_samples" and "metadata_values" (keys sorted; past 1000 pairs, "metadata_pairs_omitted" counts the rest).
+    A field that depends on uninitialised memory is null and named in "undetermined_fields". */
+juce::var describeReader (const OpenedFile& file);
 
 /** describeReader plus "read_ok" and "samples_f32" for the whole file. */
-juce::var describeWholeFile (juce::AudioFormatReader* reader);
+juce::var describeWholeFile (const OpenedFile& file);
 
 struct Written
 {

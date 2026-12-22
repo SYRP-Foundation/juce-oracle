@@ -122,9 +122,14 @@ What to know when reading them:
   in child processes, because JUCE never returns for some operands: after 90 s the record has
   `"timed_out": true` in place of `result`.
 - **Audio readers.** `read.opened` is false when JUCE made no reader. Samples are floats per channel;
-  `null` marks a sample JUCE reported as read but never wrote to the buffer, and non-finite samples are
+  `null` marks a sample that depends on what memory held before the read: JUCE never wrote it, or made it from
+  uninitialised memory, as for some truncated files. `undetermined_samples` counts them; when it is there, a
+  number beside them may also not be from the file (zeros agree by chance). `undetermined_fields` does the same
+  for the reader's other fields. The harness finds both by opening and reading every file twice, with
+  different patterns in fresh memory (`src/MemoryFill.h`). Non-finite samples are
   the strings `"nan"`, `"inf"` and `"-inf"`. A read of more than 2^20 samples is `omitted`, and metadata past
-  1000 pairs is counted in `metadata_pairs_omitted`. Metadata keys are the ones JUCE reports.
+  1000 pairs is counted in `metadata_pairs_omitted`. Metadata keys are the ones JUCE
+  reports; the keys passed to the AIFF writer are the ones the AIFF reader reports.
 - **Audio writers.** `writer_created` is false when the format refuses the options.
 - **AIFF writes.** `metadata_passed` lists the pairs given to the writer. Loop ends are marker identifiers in
   AIFF, so a loop position without a cue gets an extra marker; text JUCE has no AIFF key for is listed in
@@ -187,5 +192,5 @@ Only GitHub-owned actions are used, each pinned to a commit SHA; `scripts/lint_w
 | Behaviour | Tests |
 |---|---|
 | B1 runner built against JUCE 9.0.4 | `b1_runner_reports_juce_9_0_4`, `b1_lists_supported_kinds`, `b1_cli_usage_errors_exit_2` |
-| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_crypto_records_layouts`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
+| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_crypto_records_layouts`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
 | B3 publishing | `b3_workflow_lint` (skipped without PyYAML), `b3_release_dry_run` |

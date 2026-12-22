@@ -11,6 +11,7 @@ set(JUCE_ORACLE_TESTS
     b2_big_integer_steps_that_never_return_time_out
     b2_wav_reads_built_files_and_writes
     b2_aiff_writes_and_records_requested_fields
+    b2_truncated_audio_is_reproducible
     b2_flac_reads_files_beside_the_scenario
     b2_flac_writes_the_ramp
     b2_crypto_records_layouts

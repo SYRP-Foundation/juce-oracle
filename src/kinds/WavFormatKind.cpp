@@ -147,7 +147,7 @@ public:
                     if (file == files.end())
                         throw ScenarioError ("unknown file '" + name + "'");
                     set (record, "file", name);
-                    set (record, "read", describeWholeFile (openReader (format, file->second).get()));
+                    set (record, "read", describeWholeFile (OpenedFile (format, file->second)));
                 }
                 else if (op == "write")
                     write (args[0], record);
@@ -189,7 +189,7 @@ private:
             return;
         set (record, "write_ok", written.writeOk);
         set (record, "file_hex", toHex (written.bytes));
-        set (record, "read", describeWholeFile (openReader (format, written.bytes).get()));
+        set (record, "read", describeWholeFile (OpenedFile (format, written.bytes)));
     }
 };
 } // namespace

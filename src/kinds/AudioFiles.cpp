@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "AudioFiles.h"
 
+#include "MemoryFill.h"
+
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -24,30 +26,54 @@ juce::var sampleToVar (float s)
     return (double) s;
 }
 
-bool readInto (juce::AudioFormatReader& reader, juce::int64 start, int frames, Channels& dest, juce::uint32 fill)
+// What memory holds before the two reads: the destination's samples, and every byte of other memory.
+struct Precondition
 {
+    juce::uint32 destination;
+    unsigned char memory;
+};
+
+constexpr Precondition preconditions[] { { 0, 0x35 }, { 0x3e99999au, 0xca } };
+
+bool readInto (juce::AudioFormatReader& reader, juce::int64 start, int frames, Channels& dest, const Precondition& before)
+{
+    const MemoryFill fill (before.memory);
     std::vector<float*> pointers;
     for (auto& channel : dest)
     {
         channel.resize ((size_t) frames);
         for (auto& s : channel)
-            std::memcpy (&s, &fill, sizeof (s));
+            std::memcpy (&s, &before.destination, sizeof (s));
         pointers.push_back (channel.data());
     }
+    fill.dirtyStack();
     return reader.read (pointers.data(), (int) pointers.size(), start, frames);
 }
 } // namespace
 
-std::unique_ptr<juce::AudioFormatReader> openReader (juce::AudioFormat& format, const juce::MemoryBlock& bytes)
+OpenedFile::OpenedFile (juce::AudioFormat& format, const juce::MemoryBlock& bytes)
 {
-    return std::unique_ptr<juce::AudioFormatReader> (
-        format.createReaderFor (new juce::MemoryInputStream (bytes, true), true));
+    for (int i = 0; i < 2; ++i)
+    {
+        const MemoryFill fill (preconditions[i].memory);
+        auto stream = std::make_unique<juce::MemoryInputStream> (bytes, true);
+        fill.dirtyStack();
+        readers[i].reset (format.createReaderFor (stream.release(), true));
+    }
 }
 
-juce::var readSamples (juce::AudioFormatReader& reader, juce::int64 start, juce::int64 frames)
+juce::var readSamples (const OpenedFile& file, juce::int64 start, juce::int64 frames)
 {
     auto result = makeObject();
-    const auto numChannels = (juce::int64) reader.numChannels;
+    const auto numChannels = (juce::int64) file.readers[0]->numChannels;
+
+    if (numChannels != (juce::int64) file.readers[1]->numChannels)
+    {
+        set (result, "ok", false);
+        set (result, "samples_f32", {});
+        set (result, "omitted", "the number of channels depends on uninitialised memory");
+        return result;
+    }
 
     if (frames < 0 || frames > maxSamplesPerRead || numChannels * juce::jmax ((juce::int64) 1, frames) > maxSamplesPerRead)
     {
@@ -57,34 +83,38 @@ juce::var readSamples (juce::AudioFormatReader& reader, juce::int64 start, juce:
         return result;
     }
 
-    // Read twice over different fill patterns: a sample that differs was never written by JUCE.
-    Channels first ((size_t) numChannels), second ((size_t) numChannels);
+    Channels samples[2] { Channels ((size_t) numChannels), Channels ((size_t) numChannels) };
     bool ok = true;
     if (frames > 0)
-    {
-        ok = readInto (reader, start, (int) frames, first, 0);
-        ok = readInto (reader, start, (int) frames, second, 0x3e99999au) && ok;
-    }
+        for (int i = 0; i < 2; ++i)
+            ok = readInto (*file.readers[i], start, (int) frames, samples[i], preconditions[i]) && ok;
 
+    // A sample that differs did not come from the file.
+    int undetermined = 0;
     juce::Array<juce::var> channels;
-    for (size_t c = 0; c < first.size(); ++c)
+    for (size_t c = 0; c < samples[0].size(); ++c)
     {
-        juce::Array<juce::var> samples;
-        samples.ensureStorageAllocated ((int) first[c].size());
-        for (size_t i = 0; i < first[c].size(); ++i)
+        juce::Array<juce::var> list;
+        list.ensureStorageAllocated ((int) samples[0][c].size());
+        for (size_t i = 0; i < samples[0][c].size(); ++i)
         {
-            const bool written = std::memcmp (&first[c][i], &second[c][i], sizeof (float)) == 0;
-            samples.add (written ? sampleToVar (first[c][i]) : juce::var());
+            const bool same = std::memcmp (&samples[0][c][i], &samples[1][c][i], sizeof (float)) == 0;
+            list.add (same ? sampleToVar (samples[0][c][i]) : juce::var());
+            undetermined += same ? 0 : 1;
         }
-        channels.add (samples);
+        channels.add (list);
     }
 
     set (result, "ok", ok);
     set (result, "samples_f32", channels);
+    if (undetermined > 0)
+        set (result, "undetermined_samples", undetermined);
     return result;
 }
 
-juce::var describeReader (juce::AudioFormatReader* reader)
+namespace
+{
+juce::var describe (juce::AudioFormatReader* reader)
 {
     auto result = makeObject();
     set (result, "opened", reader != nullptr);
@@ -114,18 +144,41 @@ juce::var describeReader (juce::AudioFormatReader* reader)
         set (result, "metadata_pairs_omitted", kept - maxMetadataPairs);
     return result;
 }
+} // namespace
 
-juce::var describeWholeFile (juce::AudioFormatReader* reader)
+juce::var describeReader (const OpenedFile& file)
 {
-    auto result = describeReader (reader);
-    if (reader == nullptr)
+    const auto first = describe (file.readers[0].get()), second = describe (file.readers[1].get());
+    if (toCanonicalJson (first) == toCanonicalJson (second))
+        return first;
+
+    // Keep what both readers report; the rest came from uninitialised memory.
+    auto result = makeObject();
+    juce::Array<juce::var> undetermined;
+    for (const auto& field : fields::asObject (first, "reader"))
+    {
+        const auto name = field.name.toString();
+        const bool same = toCanonicalJson (field.value) == toCanonicalJson (second[field.name]);
+        set (result, name, same ? field.value : juce::var());
+        if (! same)
+            undetermined.add (name);
+    }
+    set (result, "undetermined_fields", undetermined);
+    return result;
+}
+
+juce::var describeWholeFile (const OpenedFile& file)
+{
+    auto result = describeReader (file);
+    if (! file.isOpen())
         return result;
 
-    const auto samples = readSamples (*reader, 0, reader->lengthInSamples);
+    const auto samples = readSamples (file, 0, juce::jmin (file.readers[0]->lengthInSamples, file.readers[1]->lengthInSamples));
     set (result, "read_ok", samples["ok"]);
     set (result, "samples_f32", samples["samples_f32"]);
-    if (has (samples, "omitted"))
-        set (result, "omitted", samples["omitted"]);
+    for (const auto* note : { "omitted", "undetermined_samples" })
+        if (has (samples, note))
+            set (result, note, samples[note]);
     return result;
 }
 

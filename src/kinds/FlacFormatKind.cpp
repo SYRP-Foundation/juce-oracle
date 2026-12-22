@@ -76,9 +76,9 @@ private:
         set (record, "file", name);
         set (record, "file_sha256", sha256Hex (bytes)); // the scenario-set hash covers only the JSON files
 
-        const auto reader = openReader (format, bytes);
-        auto described = describeReader (reader.get());
-        if (reader != nullptr)
+        const OpenedFile file (format, bytes);
+        auto described = describeReader (file);
+        if (file.isOpen())
         {
             juce::Array<juce::var> ranges;
             for (const auto& r : fields::asArray (step["ranges"], "ranges"))
@@ -88,15 +88,16 @@ private:
                     throw ScenarioError ("a range is [start, frames]");
                 const auto start = fields::asInt (range[0], "range start");
                 const auto frames = fields::asInt (range[1], "range frames", 1);
-                const auto samples = readSamples (*reader, start, frames);
+                const auto samples = readSamples (file, start, frames);
 
                 auto item = makeObject();
                 set (item, "start", start);
                 set (item, "frames", frames);
                 set (item, "read_ok", samples["ok"]);
                 set (item, "samples_f32", samples["samples_f32"]);
-                if (has (samples, "omitted"))
-                    set (item, "omitted", samples["omitted"]);
+                for (const auto* note : { "omitted", "undetermined_samples" })
+                    if (has (samples, note))
+                        set (item, note, samples[note]);
                 ranges.add (item);
             }
             set (described, "ranges", ranges);
@@ -133,7 +134,7 @@ private:
         if (written.writerCreated)
         {
             set (record, "write_ok", written.writeOk);
-            set (record, "read", describeWholeFile (openReader (format, written.bytes).get()));
+            set (record, "read", describeWholeFile (OpenedFile (format, written.bytes)));
         }
         return record;
     }

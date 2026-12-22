@@ -155,6 +155,27 @@ def b2_aiff_writes_and_records_requested_fields(c: Ctx):
     check(step["text_without_a_key"] == ["title"], f"{step}")
 
 
+def b2_truncated_audio_is_reproducible(c: Ctx):
+    # Four 16-bit samples are declared, but the file ends inside the third.
+    comm = b"COMM" + struct.pack(">IhIh", 18, 1, 4, 16) + bytes.fromhex("400eac44000000000000")
+    body = b"AIFF" + comm + b"SSND" + struct.pack(">III", 16, 0, 0) + bytes.fromhex("4000c0007f")
+    sid = "formats/aiff/truncated"
+    src = write_scenario(c.fresh("b2_truncated_src"), {
+        "id": sid, "op": "read", "input_hex": (b"FORM" + struct.pack(">I", len(body)) + body).hex(),
+        "record": ["opened", "samples_f32"]})
+    others = sorted((FIXTURES / "scenarios" / "formats").rglob("*.json"))
+    results = []
+    # MALLOC_PERTURB_ changes what fresh memory holds with glibc, and does nothing elsewhere.
+    for name, files, perturb in (("alone", [src], "0"), ("after", [*others, src], "0"), ("perturbed", [src], "170")):
+        out = c.fresh("b2_truncated_" + name)
+        c.run("run", *files, "--out", out, env={"MALLOC_PERTURB_": perturb})
+        results.append((out / "scenarios" / sid / "result.json").read_bytes())
+    check(len(set(results)) == 1, f"{results}")
+    read = json.loads(results[0])["observed"][0]["read"]
+    # What JUCE made from uninitialised memory is null, and counted.
+    check(0 < read["samples_f32"][0].count(None) == read["undetermined_samples"], f"{read}")
+
+
 def constant_flac(value: int, frames: int) -> bytes:
     """A one-frame mono 16-bit 44.1 kHz FLAC file holding one constant subframe."""
     def crc(data, poly, bits):

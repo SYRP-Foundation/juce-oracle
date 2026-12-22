@@ -124,7 +124,7 @@ public:
                 throw ScenarioError ("unknown op '" + op + "'");
 
             if (op == "read" || static_cast<bool> (record["writer_created"]))
-                set (record, "read", select (describeWholeFile (openReader (format, bytes).get()),
+                set (record, "read", select (describeWholeFile (OpenedFile (format, bytes)),
                                              fields::asArray (scenario["record"], "record")));
         }
         catch (const ScenarioError& e)
@@ -154,7 +154,7 @@ private:
         }
 
         // Always say so when the samples are not a plain successful read.
-        for (const auto* note : { "omitted", "metadata_pairs_omitted" })
+        for (const auto* note : { "omitted", "metadata_pairs_omitted", "undetermined_fields", "undetermined_samples" })
             if (has (all, note))
                 set (result, note, all[note]);
         if (has (all, "read_ok") && ! static_cast<bool> (all["read_ok"]))

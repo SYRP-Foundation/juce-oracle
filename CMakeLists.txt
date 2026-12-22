@@ -30,6 +30,7 @@ target_sources(juce-oracle PRIVATE
     src/Main.cpp
     src/Hashing.cpp
     src/Json.cpp
+    src/MemoryFill.cpp
     src/OutputSink.cpp
     src/Runner.cpp
     src/ScenarioKind.cpp
