@@ -14,7 +14,7 @@ Assets uploaded (for a new release, newly supported scenarios, or with --replace
   juce-oracle-<label>.tar.gz   the whole output directory of one platform
   manifest-<label>.json        that platform's manifest, for downloading without unpacking
   cross-platform.json          which output files differ between platforms (ideally none)
-  release.json                 tag, scenario-set hash, JUCE tag/commit, oracle commit, assets
+  release.json                 tag, scenario-set hash and SYRP commit, JUCE tag/commit, oracle commit, assets
 """
 import argparse
 import json
@@ -44,7 +44,15 @@ def load_platforms(artifacts: Path):
     hashes = {p[2]["scenario_set"]["hash"] for p in platforms}
     if len(hashes) != 1:
         raise SystemExit(f"platforms ran different scenario sets: {sorted(hashes)}")
+    commits = {p[2]["scenario_set"].get("commit") for p in platforms}
+    if len(commits) != 1:
+        raise SystemExit(f"platforms ran scenarios from different commits: {sorted(map(str, commits))}")
     return platforms
+
+
+def comparable_hash(output):
+    """An output's hash, or a fixed word for one that holds the time it was made: only its presence compares."""
+    return "varies-by-run" if output.get("varies_by_run") else output["sha256"]
 
 
 def compare(platforms):
@@ -55,7 +63,7 @@ def compare(platforms):
         for entry in manifest["scenarios"]:
             status.setdefault(entry["id"], {})[label] = entry["status"]
             for o in entry["outputs"]:
-                by_path.setdefault(o["path"], {})[label] = o["sha256"]
+                by_path.setdefault(o["path"], {})[label] = comparable_hash(o)
     labels = [p[0] for p in platforms]
     differing = {
         path: hashes for path, hashes in sorted(by_path.items())
@@ -74,7 +82,7 @@ def compare(platforms):
 def fingerprint(manifest):
     """What a manifest says about the outputs: per scenario id, its status and output hashes."""
     return {
-        e["id"]: (e["status"], sorted((o["path"], o["sha256"]) for o in e["outputs"]))
+        e["id"]: (e["status"], sorted((o["path"], comparable_hash(o)) for o in e["outputs"]))
         for e in manifest["scenarios"]
     }
 
@@ -150,7 +158,8 @@ def main() -> int:
 
     notes = (
         f"Reference outputs from JUCE {first['juce']['tag']} ({first['juce']['commit']}) for scenario set "
-        f"`{set_hash}` ({first['scenario_set']['count']} scenarios), oracle commit "
+        f"`{set_hash}` ({first['scenario_set']['count']} scenarios), from SYRP commit "
+        f"`{first['scenario_set'].get('commit') or 'unknown'}`, oracle commit "
         f"`{first['oracle'].get('commit') or 'unknown'}`.\n\n"
         + "\n".join(f"- {label}: {json.dumps(m['summary'], sort_keys=True)}" for label, _, m in platforms)
         + f"\n\nCross-platform outputs identical: {cross['identical']}.\n"

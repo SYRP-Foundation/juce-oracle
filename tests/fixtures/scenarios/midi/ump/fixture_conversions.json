@@ -1,0 +1,50 @@
+{
+  "id": "midi/ump/fixture_conversions",
+  "title": "One conversion of each sort",
+  "juce_tag": "9.0.4",
+  "cases": [
+    {
+      "name": "note to MIDI 2.0",
+      "op": "midi1ToMidi2",
+      "words": [
+        [
+          "20903c7f"
+        ]
+      ]
+    },
+    {
+      "name": "note to MIDI 1.0, split over chunks",
+      "op": "midi2ToMidi1",
+      "words": [
+        [
+          "40903c00"
+        ],
+        [
+          "80000000"
+        ]
+      ]
+    },
+    {
+      "name": "note bytes",
+      "op": "bytesToUmp",
+      "group": 2,
+      "protocol": "midi1",
+      "bytes": [
+        "903c",
+        "64"
+      ]
+    },
+    {
+      "name": "SysEx in two groups",
+      "op": "umpToBytes",
+      "words": [
+        [
+          "30020102",
+          "00000000",
+          "35010900",
+          "00000000"
+        ]
+      ]
+    }
+  ]
+}

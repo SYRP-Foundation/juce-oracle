@@ -14,7 +14,13 @@ set(JUCE_ORACLE_TESTS
     b2_truncated_audio_is_reproducible
     b2_flac_reads_files_beside_the_scenario
     b2_flac_writes_the_ramp
+    b2_mp3_reads_files_beside_the_scenario
+    b2_opus_writes_the_tone
+    b2_colour_names_are_looked_up
+    b2_midi_files_are_read_and_written
+    b2_ump_conversions_are_recorded
     b2_crypto_records_layouts
+    b2_key_files_are_generated_and_applied
     b2_mistyped_fields_are_errors
     b2_selftest_writes_valid_wav
     b2_manifest_hashes_match_outputs

@@ -1,0 +1,35 @@
+{
+  "id": "midi/midi_file/fixture_read_and_write",
+  "title": "One note read and written",
+  "juce_tag": "9.0.4",
+  "steps": [
+    {
+      "op": "read",
+      "name": "one_note",
+      "hex": "4d546864000000060000000100604d54726b0000000b00903c64603c0000ff2f00"
+    },
+    {
+      "op": "read",
+      "name": "not_midi",
+      "hex": "00"
+    },
+    {
+      "op": "write",
+      "name": "smpte",
+      "type": 1,
+      "time_format": -6360,
+      "tracks": [
+        [
+          [
+            0,
+            "903c64"
+          ],
+          [
+            40,
+            "803c00"
+          ]
+        ]
+      ]
+    }
+  ]
+}

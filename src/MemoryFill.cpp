@@ -46,19 +46,32 @@ ORACLE_NOINLINE void fillFreedBlocks (unsigned char pattern)
 }
 } // namespace
 
-// The replaceable global forms; the array, nothrow and sized ones call these by default.
-void* operator new (std::size_t size)
+// Every global form without an alignment is replaced. A sanitizer or a runtime may define any of them itself, and
+// memory from its form must not reach our delete.
+void* operator new (std::size_t size, const std::nothrow_t&) noexcept
 {
     auto* p = std::malloc (size > 0 ? size : 1);
-    if (p == nullptr)
-        throw std::bad_alloc();
-    if (const auto fill = newFill.load (std::memory_order_relaxed); fill >= 0)
+    if (const auto fill = newFill.load (std::memory_order_relaxed); p != nullptr && fill >= 0)
         std::memset (p, fill, size);
     return p;
 }
 
-void operator delete (void* p) noexcept { std::free (p); }
-void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+void* operator new (std::size_t size)
+{
+    if (auto* p = operator new (size, std::nothrow))
+        return p;
+    throw std::bad_alloc();
+}
+
+void* operator new[] (std::size_t size)                                { return operator new (size); }
+void* operator new[] (std::size_t size, const std::nothrow_t&) noexcept { return operator new (size, std::nothrow); }
+
+void operator delete (void* p) noexcept                          { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept             { std::free (p); }
+void operator delete (void* p, const std::nothrow_t&) noexcept   { std::free (p); }
+void operator delete[] (void* p) noexcept                        { std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept           { std::free (p); }
+void operator delete[] (void* p, const std::nothrow_t&) noexcept { std::free (p); }
 
 namespace oracle
 {

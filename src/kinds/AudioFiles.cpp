@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "AudioFiles.h"
 
+#include "Hashing.h"
 #include "MemoryFill.h"
 
 #include <cmath>
@@ -180,6 +181,54 @@ juce::var describeWholeFile (const OpenedFile& file)
         if (has (samples, note))
             set (result, note, samples[note]);
     return result;
+}
+
+juce::var readFileBeside (juce::AudioFormat& format, const juce::String& extension, const juce::var& step,
+                          const juce::File& scenarioDirectory)
+{
+    const auto name = fields::asString (step["file"], "file");
+    const auto leaf = name.fromFirstOccurrenceOf ("inputs/", false, false);
+    if (! name.startsWith ("inputs/") || ! leaf.endsWith (extension)
+        || ! leaf.dropLastCharacters (extension.length()).containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789_"))
+        throw ScenarioError ("file must look like inputs/<name>" + extension);
+
+    juce::MemoryBlock bytes;
+    if (! scenarioDirectory.getChildFile (name).loadFileAsData (bytes))
+        throw ScenarioError ("cannot read " + name);
+
+    auto record = makeObject();
+    set (record, "op", "read");
+    set (record, "file", name);
+    set (record, "file_sha256", sha256Hex (bytes)); // the scenario-set hash covers only the JSON files
+
+    const OpenedFile file (format, bytes);
+    auto described = describeReader (file);
+    if (file.isOpen())
+    {
+        juce::Array<juce::var> ranges;
+        for (const auto& r : fields::asArray (step["ranges"], "ranges"))
+        {
+            const auto range = fields::asArray (r, "ranges[]");
+            if (range.size() != 2)
+                throw ScenarioError ("a range is [start, frames]");
+            const auto start = fields::asInt (range[0], "range start");
+            const auto frames = fields::asInt (range[1], "range frames", 1);
+            const auto samples = readSamples (file, start, frames);
+
+            auto item = makeObject();
+            set (item, "start", start);
+            set (item, "frames", frames);
+            set (item, "read_ok", samples["ok"]);
+            set (item, "samples_f32", samples["samples_f32"]);
+            for (const auto* note : { "omitted", "undetermined_samples" })
+                if (has (samples, note))
+                    set (item, note, samples[note]);
+            ranges.add (item);
+        }
+        set (described, "ranges", ranges);
+    }
+    set (record, "read", described);
+    return record;
 }
 
 Written writeChannels (juce::AudioFormat& format, const juce::AudioFormatWriterOptions& options, const Channels& channels)

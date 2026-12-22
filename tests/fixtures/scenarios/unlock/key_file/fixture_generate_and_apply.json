@@ -1,0 +1,112 @@
+{
+  "id": "unlock/key_file/fixture_generate_and_apply",
+  "title": "Key files made, edited and applied",
+  "juce_tag": "9.0.4",
+  "steps": [
+    {
+      "op": "generate",
+      "name": "plain",
+      "app_name": "TestApp",
+      "user_email": "ann@example.com",
+      "user_name": "Ann Åse",
+      "machine_numbers": "aa11,bb22",
+      "private_key": "7c6fd032e934ea696a2058ba9281786f51b22fec56c65e54ffe3a78de878e8b3d94fc2ddb523473c471711806ccb2139,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5"
+    },
+    {
+      "op": "generate",
+      "name": "expiring",
+      "app_name": "TestApp",
+      "user_email": "ann@example.com",
+      "user_name": "Ann Åse",
+      "machine_numbers": "aa11,bb22",
+      "private_key": "7c6fd032e934ea696a2058ba9281786f51b22fec56c65e54ffe3a78de878e8b3d94fc2ddb523473c471711806ccb2139,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "expiry_ms": 4102444800000
+    },
+    {
+      "op": "apply",
+      "name": "matching",
+      "from": "plain",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "TestApp",
+      "machine_ids": [
+        "aa11"
+      ]
+    },
+    {
+      "op": "apply",
+      "name": "other_machine",
+      "from": "plain",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "TestApp",
+      "machine_ids": [
+        "cc33"
+      ]
+    },
+    {
+      "op": "apply",
+      "name": "other_product",
+      "from": "plain",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "Else",
+      "machine_ids": [
+        "aa11"
+      ]
+    },
+    {
+      "op": "apply",
+      "name": "still_in_date",
+      "from": "expiring",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "TestApp",
+      "machine_ids": [
+        "aa11"
+      ]
+    },
+    {
+      "op": "apply",
+      "name": "line_feeds",
+      "from": "plain",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "TestApp",
+      "machine_ids": [
+        "aa11"
+      ],
+      "edits": [
+        {
+          "replace": [
+            "\r\n",
+            "\n"
+          ]
+        }
+      ]
+    },
+    {
+      "op": "apply",
+      "name": "text_after",
+      "from": "plain",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "TestApp",
+      "machine_ids": [
+        "aa11"
+      ],
+      "edits": [
+        {
+          "wrap": [
+            "",
+            "\n#12\n"
+          ]
+        }
+      ]
+    },
+    {
+      "op": "apply",
+      "name": "not_a_key_file",
+      "text": "hello",
+      "public_key": "10001,a7bd982826e13c98fa2f829c7ce0b4e2cefc5aaf969e8508164df41d43a1e41f03e05292f5d7b53700157fdb09ffded5",
+      "product_id": "TestApp",
+      "machine_ids": [
+        "aa11"
+      ]
+    }
+  ]
+}
