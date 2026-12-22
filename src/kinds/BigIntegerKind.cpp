@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Scenario kind "maths/big_integer": runs each step on juce::BigInteger and records what it returns.
 // Written against the public BigInteger API and its documentation only.
+#include "ChildStep.h"
 #include "Fields.h"
 #include "Runner.h"
 #include "ScenarioKind.h"
@@ -206,54 +207,6 @@ bool mayNotReturn (const juce::String& op)
 }
 
 /** Far above the slowest step known to finish (about 15 s), so every platform gives the same answer. */
-juce::uint32 stepTimeLimitMs()
-{
-    // The variable is for the harness's own tests, which should not wait for the real limit.
-    const auto shortened = juce::SystemStats::getEnvironmentVariable ("JUCE_ORACLE_TEST_STEP_LIMIT_MS", {}).getIntValue();
-    return shortened > 0 ? (juce::uint32) shortened : 90000u;
-}
-
-class ChildStep
-{
-public:
-    ChildStep (const juce::File& scenarioFile, int index)
-    {
-        const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
-        if (! process.start (juce::StringArray { exe.getFullPathName(), "big-integer-step",
-                                                 scenarioFile.getFullPathName(), juce::String (index) },
-                             juce::ChildProcess::wantStdOut))
-            throw ScenarioError ("cannot start a child process");
-    }
-
-    ~ChildStep()
-    {
-        if (process.isRunning())
-            process.kill();
-    }
-
-    /** Puts "result" in the record, or "timed_out": true. */
-    void finish (juce::var& record)
-    {
-        const auto limit = stepTimeLimitMs();
-        const auto elapsed = juce::Time::getMillisecondCounter() - started;
-        if (! process.waitForProcessToFinish (elapsed < limit ? (int) (limit - elapsed) : 0))
-        {
-            process.kill();
-            set (record, "timed_out", true);
-            return;
-        }
-
-        juce::var answer;
-        if (juce::JSON::parse (process.readAllProcessOutput(), answer).failed() || ! has (answer, "result"))
-            throw ScenarioError ("the child process gave no result");
-        set (record, "result", answer["result"]);
-    }
-
-private:
-    juce::ChildProcess process;
-    juce::uint32 started = juce::Time::getMillisecondCounter();
-};
-
 class BigIntegerKind final : public ScenarioKind
 {
 public:
@@ -282,7 +235,8 @@ public:
                 set (record, "op", step.name);
                 set (record, "args", steps[i]["args"]);
                 if (mayNotReturn (step.name))
-                    children[i] = std::make_unique<ChildStep> (scenarioFile, i);
+                    children[i] = std::make_unique<ChildStep> (
+                        juce::StringArray { "big-integer-step", scenarioFile.getFullPathName(), juce::String (i) });
                 else
                     set (record, "result", step.op->run (step.args));
                 observed.add (record);
@@ -291,7 +245,12 @@ public:
             for (auto& [i, child] : children)
             {
                 where = "steps[" + juce::String (i) + "]";
-                child->finish (observed.getReference (i));
+                const auto answer = child->finish();
+                if (has (answer, "crashed"))
+                    throw ScenarioError ("the child process gave no result");
+                for (const auto* name : { "result", "timed_out" })
+                    if (has (answer, name))
+                        set (observed.getReference (i), name, answer[name]);
             }
         }
         catch (const ScenarioError& e)

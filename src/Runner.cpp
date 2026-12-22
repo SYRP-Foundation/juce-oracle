@@ -176,6 +176,8 @@ int runScenarioSet (const std::vector<ScenarioFile>& files, const RunOptions& op
             set (o, "path", r.path);
             set (o, "sha256", r.sha256);
             set (o, "bytes", r.bytes);
+            if (r.stability == OutputStability::variesByRun)
+                set (o, "varies_by_run", true);
             outputList.add (o);
             allOutputs.push_back (r);
         }

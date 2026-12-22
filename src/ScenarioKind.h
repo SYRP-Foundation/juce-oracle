@@ -78,4 +78,9 @@ std::unique_ptr<ScenarioKind> makeAiffFormatKind();
 std::unique_ptr<ScenarioKind> makeFlacFormatKind();
 std::unique_ptr<ScenarioKind> makeBlowFishKind();
 std::unique_ptr<ScenarioKind> makeRsaKeyKind();
+std::unique_ptr<ScenarioKind> makeKeyFileKind();
+
+/** Runs one "unlock/key_file" step, read from a file holding { "step", "text" }, and prints what it gave.
+    The kind runs every step through this, in a child process. Returns an exit code. */
+int runKeyFileStep (const juce::File& requestFile);
 } // namespace oracle

@@ -109,6 +109,13 @@ int main (int argc, char* argv[])
         return oracle::runBigIntegerStep (cwd.getChildFile (args[0]), args[1].getIntValue());
     }
 
+    if (command == "key-file-step") // internal: see runKeyFileStep
+    {
+        if (args.size() != 1)
+            return usageError ("key-file-step takes a request file");
+        return oracle::runKeyFileStep (cwd.getChildFile (args[0]));
+    }
+
     if (command != "run" && command != "run-all")
         return usageError ("unknown command '" + command + "'");
 

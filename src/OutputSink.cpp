@@ -33,7 +33,7 @@ OutputSink::OutputSink (juce::File outputRoot, juce::String scenarioDirectory)
 {
 }
 
-bool OutputSink::writeBytes (const juce::String& name, const juce::MemoryBlock& bytes)
+bool OutputSink::writeBytes (const juce::String& name, const juce::MemoryBlock& bytes, OutputStability stability)
 {
     const auto relative = directory + "/" + name;
     const auto target = root.getChildFile (relative);
@@ -50,14 +50,15 @@ bool OutputSink::writeBytes (const juce::String& name, const juce::MemoryBlock& 
         return false;
     }
 
-    records.push_back ({ relative, sha256Hex (bytes), (juce::int64) bytes.getSize() });
+    records.push_back ({ relative, sha256Hex (bytes), (juce::int64) bytes.getSize(), stability });
     return true;
 }
 
-bool OutputSink::writeJson (const juce::String& name, const juce::var& value, JsonLayout layout)
+bool OutputSink::writeJson (const juce::String& name, const juce::var& value, JsonLayout layout,
+                            OutputStability stability)
 {
     const auto text = toCanonicalJson (value, layout);
-    return writeBytes (name, juce::MemoryBlock (text.data(), text.size()));
+    return writeBytes (name, juce::MemoryBlock (text.data(), text.size()), stability);
 }
 
 bool OutputSink::writeWavFloat32 (const juce::String& name,

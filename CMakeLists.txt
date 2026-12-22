@@ -37,8 +37,10 @@ target_sources(juce-oracle PRIVATE
     src/kinds/AiffFormatKind.cpp
     src/kinds/AudioFiles.cpp
     src/kinds/BigIntegerKind.cpp
+    src/kinds/ChildStep.cpp
     src/kinds/CryptoKinds.cpp
     src/kinds/FlacFormatKind.cpp
+    src/kinds/KeyFileKind.cpp
     src/kinds/SelfTestKind.cpp
     src/kinds/ValueTreeListenerKind.cpp
     src/kinds/WavFormatKind.cpp)
@@ -69,6 +71,7 @@ target_link_libraries(juce-oracle
         juce::juce_events
         juce::juce_data_structures
         juce::juce_cryptography
+        juce::juce_product_unlocking
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)

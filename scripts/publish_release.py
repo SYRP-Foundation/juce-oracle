@@ -47,6 +47,11 @@ def load_platforms(artifacts: Path):
     return platforms
 
 
+def comparable_hash(output):
+    """An output's hash, or a fixed word for one that holds the time it was made: only its presence compares."""
+    return "varies-by-run" if output.get("varies_by_run") else output["sha256"]
+
+
 def compare(platforms):
     """For each output path, the hash on each platform; lists the paths whose hashes differ."""
     by_path = {}
@@ -55,7 +60,7 @@ def compare(platforms):
         for entry in manifest["scenarios"]:
             status.setdefault(entry["id"], {})[label] = entry["status"]
             for o in entry["outputs"]:
-                by_path.setdefault(o["path"], {})[label] = o["sha256"]
+                by_path.setdefault(o["path"], {})[label] = comparable_hash(o)
     labels = [p[0] for p in platforms]
     differing = {
         path: hashes for path, hashes in sorted(by_path.items())
@@ -74,7 +79,7 @@ def compare(platforms):
 def fingerprint(manifest):
     """What a manifest says about the outputs: per scenario id, its status and output hashes."""
     return {
-        e["id"]: (e["status"], sorted((o["path"], o["sha256"]) for o in e["outputs"]))
+        e["id"]: (e["status"], sorted((o["path"], comparable_hash(o)) for o in e["outputs"]))
         for e in manifest["scenarios"]
     }
 

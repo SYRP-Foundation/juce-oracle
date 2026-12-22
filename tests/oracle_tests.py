@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT / "scripts"))
+import publish_release  # noqa: E402
 import scenario_set_hash  # noqa: E402
 import verify_output  # noqa: E402
 
@@ -70,7 +71,7 @@ def b1_lists_supported_kinds(c: Ctx):
     check("state/value_tree/listener" in kinds, f"kinds: {sorted(kinds)}")
     check(kinds["state/value_tree/listener"]["outputs"] == ["result.json"], "listener kind outputs")
     for prefix in ("maths/big_integer", "formats/wav", "formats/aiff", "formats/flac", "crypto/blow_fish",
-                   "crypto/rsa_key"):
+                   "crypto/rsa_key", "unlock/key_file"):
         check(prefix in kinds, f"{prefix} missing from {sorted(kinds)}")
 
 
@@ -232,8 +233,24 @@ def b2_crypto_records_layouts(c: Ctx):
     check(all(s["round_trips"] for s in rsa if s["op"] == "create_key_pair"), f"{rsa}")
 
 
+def b2_key_files_are_generated_and_applied(c: Ctx):
+    out, manifest = c.run_fixtures("b2_key_file")
+    entry = by_id(manifest)["unlock/key_file/fixture_generate_and_apply"]
+    applied = {s["name"]: s for s in observed(out, entry) if s["op"] == "apply"}
+    accepted = {name for name, s in applied.items() if s["ok"]}
+    check(accepted == {"matching", "still_in_date", "line_feeds"}, f"{applied}")
+    check(applied["matching"]["is_unlocked"] and applied["matching"]["user_email"] == "ann@example.com", f"{applied}")
+    check(applied["other_product"]["product_ids_checked"] == ["TestApp"], f"{applied}")
+    check(applied["still_in_date"]["expiry_time_ms"] == 4102444800000, f"{applied}")
+
+    made = json.loads((out / entry["outputs"][1]["path"]).read_text(encoding="utf-8"))["generated"]
+    check([g["name"] for g in made] == ["plain", "expiring"], f"{made}")
+    check(all("Ann \u00c5se" in g["text"] and g["clock_before_ms"] <= g["clock_after_ms"] for g in made), f"{made}")
+
+
 def b2_mistyped_fields_are_errors(c: Ctx):
     values = {"a": {"base": 10, "text": "1"}}
+    apply = {"op": "apply", "name": "a", "public_key": "11,ca1", "product_id": "p", "machine_ids": []}
     cases = {
         "maths/big_integer/unknown_op": {"values": values, "steps": [{"op": "cube", "args": ["a"]}]},
         "maths/big_integer/unknown_value": {"values": values, "steps": [{"op": "negate", "args": ["b"]}]},
@@ -246,6 +263,9 @@ def b2_mistyped_fields_are_errors(c: Ctx):
         "formats/aiff/unknown_field": {"op": "read", "input_hex": "464f524d", "record": ["colour"]},
         "formats/flac/unknown_op": {"steps": [{"op": "transcode"}]},
         "crypto/blow_fish/long_key": {"steps": [{"op": "encrypt", "key": "00" * 73, "data": ""}]},
+        "unlock/key_file/unknown_source": {"steps": [{**apply, "from": "nowhere"}]},
+        "unlock/key_file/unknown_edit": {"steps": [{**apply, "text": "x", "edits": [{"cut": ["a", "b"]}]}]},
+        "unlock/key_file/no_product": {"steps": [{"op": "apply", "name": "a", "text": "x"}]},
         "crypto/rsa_key/bad_value": {"steps": [{"op": "apply", "key": "11,ca1", "value": "xyz"}]},
     }
     src = c.fresh("b2_mistyped_src")
@@ -279,8 +299,8 @@ def b2_manifest_hashes_match_outputs(c: Ctx):
     out, manifest = c.run_fixtures("b2_manifest")
     problems = verify_output.verify(out, FIXTURES / "scenarios")
     check(not problems, "; ".join(problems))
-    check(manifest["scenario_set"]["count"] == 9, "schema files must not count as scenarios")
-    check(manifest["summary"] == {"error": 0, "fail": 1, "pass": 8, "unsupported": 0}, f"{manifest['summary']}")
+    check(manifest["scenario_set"]["count"] == 10, "schema files must not count as scenarios")
+    check(manifest["summary"] == {"error": 0, "fail": 1, "pass": 9, "unsupported": 0}, f"{manifest['summary']}")
 
 
 def b2_scenario_set_hash_matches_reference(c: Ctx):
@@ -301,9 +321,12 @@ def b2_scenario_set_hash_matches_reference(c: Ctx):
 
 
 def b2_outputs_are_deterministic(c: Ctx):
-    a, _ = c.run_fixtures("b2_det_a")
-    b, _ = c.run_fixtures("b2_det_b")
-    check((a / "SHA256SUMS").read_bytes() == (b / "SHA256SUMS").read_bytes(), "two runs differ")
+    _, a = c.run_fixtures("b2_det_a")
+    _, b = c.run_fixtures("b2_det_b")
+    check(publish_release.fingerprint(a) == publish_release.fingerprint(b), "two runs differ")
+    # Only the texts that hold the time JUCE made them may differ.
+    varying = [o["path"] for e in a["scenarios"] for o in e["outputs"] if o.get("varies_by_run")]
+    check(varying == ["scenarios/unlock/key_file/fixture_generate_and_apply/generated.json"], f"{varying}")
 
 
 def b2_unsupported_kind_is_reported(c: Ctx):
@@ -415,7 +438,7 @@ def b3_release_dry_run(c: Ctx):
                                        "juce-oracle-macos-arm64.tar.gz", "manifest-linux-x64.json",
                                        "manifest-macos-arm64.json", "release.json"]), f"{release['assets']}")
     cross = json.loads((staging / "cross-platform.json").read_text())
-    check(cross["identical"] and cross["outputs_compared"] == 10, f"{cross}")
+    check(cross["identical"] and cross["outputs_compared"] == 12, f"{cross}")
 
     # An existing release: identical manifests skip the upload; differing ones fail unless --replace.
     existing = c.fresh("b3_existing")

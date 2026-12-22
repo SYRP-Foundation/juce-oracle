@@ -15,6 +15,7 @@ set(JUCE_ORACLE_TESTS
     b2_flac_reads_files_beside_the_scenario
     b2_flac_writes_the_ramp
     b2_crypto_records_layouts
+    b2_key_files_are_generated_and_applied
     b2_mistyped_fields_are_errors
     b2_selftest_writes_valid_wav
     b2_manifest_hashes_match_outputs
