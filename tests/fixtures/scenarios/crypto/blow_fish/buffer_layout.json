@@ -1,0 +1,27 @@
+{
+  "id": "crypto/blow_fish/buffer_layout",
+  "title": "Word pairs, padding for every remainder, repeated blocks, long keys and bad buffers",
+  "steps": [
+    {"op": "encrypt_words", "key": "0000000000000000", "words": [0, 0]},
+    {"op": "encrypt_words", "key": "0123456789abcdef", "words": [286331153, 286331153]},
+    {"op": "encrypt_words", "key": "0123456789abcdef", "words": [66051, 67438087]},
+    {"op": "encrypt_words", "key": "0123456789abcdef", "words": [50462976, 117835012]},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": ""},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "00"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "0001"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "000102"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "00010203"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "0001020304"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "000102030405"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "00010203040506"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "0001020304050607"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "000102030405060708"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "000102030405060708090a0b0c0d0e0f"},
+    {"op": "encrypt", "key": "0123456789abcdef", "data": "000102030405060700010203040506070001020304050607"},
+    {"op": "encrypt", "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031323334353637", "data": "00"},
+    {"op": "encrypt", "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041424344454647", "data": "00"},
+    {"op": "decrypt", "key": "0123456789abcdef", "data": ""},
+    {"op": "decrypt", "key": "0123456789abcdef", "data": "00"},
+    {"op": "decrypt", "key": "0123456789abcdef", "data": "0001020304050607"}
+  ]
+}

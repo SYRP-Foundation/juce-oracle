@@ -1,0 +1,28 @@
+{
+  "id": "crypto/rsa_key/text_form",
+  "title": "The text form, odd inputs to it, and applying a textbook key (n=3233, e=17, d=413)",
+  "steps": [
+    {"op": "default_key"},
+    {"op": "parse", "key": "11,ca1"},
+    {"op": "parse", "key": "11,CA1"},
+    {"op": "parse", "key": "0011,0ca1"},
+    {"op": "parse", "key": " 11 , ca1 "},
+    {"op": "parse", "key": "0x11,0xca1"},
+    {"op": "parse", "key": ""},
+    {"op": "parse", "key": "11"},
+    {"op": "parse", "key": "11,"},
+    {"op": "parse", "key": ",ca1"},
+    {"op": "parse", "key": "11,ca1,5"},
+    {"op": "parse", "key": "ca1 11"},
+    {"op": "parse", "key": "zz,ca1"},
+    {"op": "apply", "key": "11,ca1", "value": "41"},
+    {"op": "apply", "key": "19d,ca1", "value": "ae6"},
+    {"op": "apply", "key": "11,ca1", "value": "ca1"},
+    {"op": "apply", "key": "11,ca1", "value": "ca2"},
+    {"op": "apply", "key": "11,ca1", "value": "123456789"},
+    {"op": "apply", "key": "11,ca1", "value": "0"},
+    {"op": "apply", "key": "0,0", "value": "41"},
+    {"op": "create_key_pair", "bits": 128},
+    {"op": "create_key_pair", "bits": 256}
+  ]
+}

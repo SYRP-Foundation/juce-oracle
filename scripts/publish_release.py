@@ -5,10 +5,12 @@ scenario-set hash (tag "scenarios-<hash>"), using the gh CLI.
 
 Input: a directory holding one juce-oracle output directory per platform (each with manifest.json).
 Releases are immutable by default: when the release already exists, its manifest-<label>.json assets are
-compared with the new outputs. Identical outputs skip the upload; different outputs fail the job unless
---replace is given (the workflow's replace_outputs input). The tarballs are not byte-reproducible, so
+compared with the new outputs. Identical outputs skip the upload. When the only differences are scenarios
+that were "unsupported" and now have outputs (a new oracle kind), the assets are updated, because no
+published output changes. Any other difference fails the job unless --replace is given (the workflow's
+replace_outputs input). The tarballs are not byte-reproducible, so
 only the manifests (scenario status and output hashes) are compared.
-Assets uploaded (only for a new release, or with --replace):
+Assets uploaded (for a new release, newly supported scenarios, or with --replace):
   juce-oracle-<label>.tar.gz   the whole output directory of one platform
   manifest-<label>.json        that platform's manifest, for downloading without unpacking
   cross-platform.json          which output files differ between platforms (ideally none)
@@ -79,12 +81,13 @@ def fingerprint(manifest):
 
 def compare_existing(existing_dir: Path, platforms):
     """Compares existing manifest-<label>.json files with the new platforms.
-    Returns (identical, differences)."""
+    Returns (added, differences): scenarios that went from unsupported to pass or fail, which change no
+    published output, and every other difference."""
     old = {}
     for path in sorted(existing_dir.glob("manifest-*.json")):
         old[path.name[len("manifest-"):-len(".json")]] = fingerprint(json.loads(path.read_text(encoding="utf-8")))
     new = {label: fingerprint(manifest) for label, _, manifest in platforms}
-    differences = []
+    added, differences = [], []
     for label in sorted(set(old) | set(new)):
         if label not in old:
             differences.append(f"{label}: platform not in the existing release")
@@ -92,9 +95,12 @@ def compare_existing(existing_dir: Path, platforms):
             differences.append(f"{label}: platform missing from the new outputs")
         else:
             for sid in sorted(set(old[label]) | set(new[label])):
-                if old[label].get(sid) != new[label].get(sid):
-                    differences.append(f"{label}: {sid}")
-    return not differences, differences
+                before, after = old[label].get(sid), new[label].get(sid)
+                if before == after:
+                    continue
+                newly_supported = before == ("unsupported", []) and after is not None and after[0] in ("pass", "fail")
+                (added if newly_supported else differences).append(f"{label}: {sid}")
+    return added, differences
 
 
 def main() -> int:
@@ -175,18 +181,21 @@ def main() -> int:
             subprocess.run(["gh", "release", "download", tag, *repo, "--pattern", "manifest-*.json",
                             "--dir", str(existing), "--clobber"], check=True)
     if exists:
-        identical, differences = compare_existing(existing, platforms)
-        if identical:
+        added, differences = compare_existing(existing, platforms)
+        if not added and not differences:
             print(f"release {tag} already has identical outputs: nothing to upload")
             return 0
-        print(f"release {tag} exists with different outputs:", file=sys.stderr)
-        for d in differences:
-            print(f"  differs: {d}", file=sys.stderr)
-        if not args.replace:
+        for a in added:
+            print(f"  newly supported: {a}")
+        if differences:
+            print(f"release {tag} exists with different outputs:", file=sys.stderr)
+            for d in differences:
+                print(f"  differs: {d}", file=sys.stderr)
+        if differences and not args.replace:
             print("refusing to overwrite; re-run the workflow with replace_outputs=true to replace them",
                   file=sys.stderr)
             return 1
-        print("--replace given: replacing the release assets")
+        print("updating the release assets")
     if args.dry_run:
         for cmd in ((edit, upload) if exists else (create, upload)):
             print("dry-run:", " ".join(cmd))

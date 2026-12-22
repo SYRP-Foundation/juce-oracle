@@ -492,7 +492,7 @@ public:
 
     juce::StringArray getOutputs() const override { return { "result.json" }; }
 
-    Outcome run (const juce::var& scenario, OutputSink& sink) override
+    Outcome run (const juce::var& scenario, const juce::File&, OutputSink& sink) override
     {
         Session session;
 

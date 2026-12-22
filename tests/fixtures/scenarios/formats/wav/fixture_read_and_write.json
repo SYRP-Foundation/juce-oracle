@@ -1,0 +1,10 @@
+{
+  "id": "formats/wav/fixture_read_and_write",
+  "title": "A built file, a truncated one and a written one",
+  "files": {"pcm16": {"chunks": [{"id": "fmt ", "hex": "01000100401f0000803e000002001000"}, {"id": "data", "hex": "004000c0"}]}, "cut": {"chunks": [{"id": "fmt ", "hex": "01000100401f0000803e000002001000"}], "truncate_by": 20}},
+  "steps": [
+    {"op": "read", "args": ["pcm16"]},
+    {"op": "read", "args": ["cut"]},
+    {"op": "write", "args": [{"sample_rate": 48000, "layout": "stereo", "bits_per_sample": 16, "float": false, "metadata": {"riffInfoTitle": "Title"}, "channels": [[0.5, -0.5], [0.25, -1.0]]}]}
+  ]
+}

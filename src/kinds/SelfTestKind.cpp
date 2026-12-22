@@ -15,7 +15,7 @@ public:
     juce::String getDescription() const override { return "Harness self-test: writes a triangle-wave WAV and a JSON summary"; }
     juce::StringArray getOutputs() const override { return { "signal.wav", "summary.json" }; }
 
-    Outcome run (const juce::var& scenario, OutputSink& sink) override
+    Outcome run (const juce::var& scenario, const juce::File&, OutputSink& sink) override
     {
         const int sampleRate = scenario.getProperty ("sample_rate", 48000);
         const int samples = scenario.getProperty ("samples", 64);

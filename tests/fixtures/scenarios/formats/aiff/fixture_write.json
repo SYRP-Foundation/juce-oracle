@@ -1,0 +1,7 @@
+{
+  "id": "formats/aiff/fixture_write",
+  "title": "A written file keeps its samples, markers and loop",
+  "op": "write",
+  "write": {"sample_rate": 44100.0, "bits_per_sample": 16, "floating_point": false, "channels": [[0.5, -0.5, 0.25, -1.0]], "cues": [{"id": 1, "position": 0, "label": "start"}], "loops": [{"kind": "forward", "start": 0, "end": 3}], "text": {"title": "T", "comment": "c"}},
+  "record": ["opened", "sample_rate", "num_channels", "length_in_samples", "bits_per_sample", "uses_floating_point_data", "samples_f32", "metadata_values"]
+}

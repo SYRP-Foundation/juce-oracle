@@ -31,7 +31,8 @@ cmake --install build --prefix dist      # dist/bin/juce-oracle
 To reuse an existing JUCE clone, add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JUCE` (it must be at the
 pinned commit).
 
-The runner links `juce_core`, `juce_events`, `juce_data_structures` and `juce_cryptography` only. It is a
+The runner links `juce_core`, `juce_events`, `juce_data_structures`, `juce_cryptography`, `juce_audio_basics`
+and `juce_audio_formats` (WAV, AIFF and FLAC codecs) only. It is a
 headless console app: curl, web views and the splash screen are disabled, and no GUI, audio-device or
 graphics module is linked, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
 configure step probes for them and prints "not found"; that is harmless). On Linux, JUCE's build-time
@@ -98,12 +99,39 @@ its explicit `"kind"` field if it has one.
 | Kind (id prefix) | What it does | Outputs |
 |---|---|---|
 | `state/value_tree/listener` | Builds `ValueTree` objects with the `setup` ops, attaches recording `ValueTree::Listener`s, runs the `steps`, records every callback heard during the steps in order, and compares them with `expect.calls` (`sequence`, `set` or `multiset`). | `result.json` |
+| `maths/big_integer` | Runs each step on `BigInteger` and records its result. | `result.json` |
+| `formats/wav` | Builds the scenario's files chunk by chunk, reads them with `WavAudioFormat`, and writes and re-reads files. | `result.json` |
+| `formats/aiff` | Reads a file given as hex with `AiffAudioFormat`, or writes one and reads it back; records the fields in `record`. | `result.json` |
+| `formats/flac` | Decodes FLAC files beside the scenario, and writes and decodes the schema's ramp signal with `FlacAudioFormat`. | `result.json` |
+| `crypto/blow_fish` | `BlowFish` on word pairs and buffers (padding, byte order, bad buffers). | `result.json` |
+| `crypto/rsa_key` | `RSAKey` text form, `applyToValue`, and properties every created pair shares. | `result.json` |
 | `oracle/selftest` | Harness self-test (fixtures only): a triangle-wave WAV and a JSON summary. | `signal.wav`, `summary.json` |
 
 `result.json` for `state/value_tree/listener` holds `observed` (the calls in the order JUCE made them;
 tree, parent and child are given as the scenario name that referred to that data at the time, or a
 sorted array of names when several did) and `check` (`status`, and the indices of `unmatched_expected`
-calls and `unmatched_observed` calls). Every scenario in SYRP's `parity/scenarios/` today is of this kind.
+calls and `unmatched_observed` calls).
+
+The other kinds only observe: their scenarios have no `expect` block, so they pass when they ran.
+`result.json` holds `observed`, one record per step (one in all for AIFF). Lists of numbers are on one line.
+What to know when reading them:
+
+- **BigInteger.** Results are signed base-16 text. `values` are parsed as magnitude and sign apart, so
+  operands are the numbers the scenario wrote whatever `parseString` does with a minus sign; `parseString`
+  steps record JUCE's own answer. `exponentModulo`, `inverseModulo` and `findGreatestCommonDivisor` steps run
+  in child processes, because JUCE never returns for some operands: after 90 s the record has
+  `"timed_out": true` in place of `result`.
+- **Audio readers.** `read.opened` is false when JUCE made no reader. Samples are floats per channel;
+  `null` marks a sample JUCE reported as read but never wrote to the buffer, and non-finite samples are
+  the strings `"nan"`, `"inf"` and `"-inf"`. A read of more than 2^20 samples is `omitted`, and metadata past
+  1000 pairs is counted in `metadata_pairs_omitted`. Metadata keys are the ones JUCE reports.
+- **Audio writers.** `writer_created` is false when the format refuses the options.
+- **AIFF writes.** `metadata_passed` lists the pairs given to the writer. Loop ends are marker identifiers in
+  AIFF, so a loop position without a cue gets an extra marker; text JUCE has no AIFF key for is listed in
+  `text_without_a_key`.
+- **FLAC reads.** `file_sha256` identifies the input, because the scenario-set hash covers only JSON files.
+
+SYRP's crypto scenarios do not exist yet: `tests/fixtures/scenarios/crypto/` holds this repository's own.
 
 Audio outputs are 32-bit float WAV (`WAVE_FORMAT_IEEE_FLOAT`, interleaved). PNG output is available
 through `OutputSink::writeBytes` once a rendering kind exists.
@@ -112,9 +140,10 @@ through `OutputSink::writeBytes` once a rendering kind exists.
 
 1. Create `src/kinds/<Name>Kind.cpp` with a class deriving from `oracle::ScenarioKind`
    (`src/ScenarioKind.h`): `getPrefix()` (the scenario-id prefix, e.g. `dsp/normalisable_range`),
-   `getDescription()`, `getOutputs()`, and `run(scenario, sink)`, which drives JUCE and writes outputs with
+   `getDescription()`, `getOutputs()`, and `run(scenario, scenarioFile, sink)`, which drives JUCE and writes outputs with
    `sink.writeJson`, `sink.writeWavFloat32` or `sink.writeBytes`, then returns `Outcome::pass/fail/error`.
-   Outputs must not depend on the platform beyond JUCE's own behaviour.
+   `src/kinds/Fields.h` reads fields strictly, and `writeObservations` writes `result.json` for kinds that
+   only record. Outputs must not depend on the platform beyond JUCE's own behaviour.
 2. Add a factory `makeXxxKind()` next to it, declare it in `ScenarioKind.h`, and add one line to
    `makeAllKinds()` in `src/ScenarioKind.cpp`.
 3. Add the source to `target_sources` in `CMakeLists.txt`, and any JUCE module it needs to
@@ -124,7 +153,7 @@ through `OutputSink::writeBytes` once a rendering kind exists.
 
 ## CI and releases
 
-`.github/workflows/oracle.yml` builds on `ubuntu-24.04`, `macos-14` and `windows-2022`, runs ctest, runs
+`.github/workflows/oracle.yml` builds on `ubuntu-24.04`, `macos-15` and `windows-2022`, runs ctest, runs
 every scenario in SYRP's `parity/scenarios` (from `SYRP-Foundation/SYRP`, ref `main` or the
 `workflow_dispatch` input `syrp_ref`), verifies the output, and uploads it as an artefact. While SYRP is
 private, add a repository secret `SYRP_READ_TOKEN` (a fine-grained token with read access to SYRP's
@@ -132,7 +161,8 @@ contents).
 
 On `main` (push, the daily schedule, or a manual run with `publish`), the `publish` job runs
 `scripts/publish_release.py`, which creates or updates the release **`scenarios-<scenario-set hash>`**
-with these assets (re-runs replace them):
+with these assets. A re-run with the same outputs uploads nothing; one that only adds outputs for scenarios
+that were `unsupported` updates the assets; any other difference fails unless `replace_outputs` is set:
 
 | Asset | Contents |
 |---|---|
@@ -157,5 +187,5 @@ Only GitHub-owned actions are used, each pinned to a commit SHA; `scripts/lint_w
 | Behaviour | Tests |
 |---|---|
 | B1 runner built against JUCE 9.0.4 | `b1_runner_reports_juce_9_0_4`, `b1_lists_supported_kinds`, `b1_cli_usage_errors_exit_2` |
-| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
+| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_crypto_records_layouts`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
 | B3 publishing | `b3_workflow_lint` (skipped without PyYAML), `b3_release_dry_run` |

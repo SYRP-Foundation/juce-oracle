@@ -102,6 +102,13 @@ int main (int argc, char* argv[])
         return oracle::exitOk;
     }
 
+    if (command == "big-integer-step") // internal: see runBigIntegerStep
+    {
+        if (args.size() != 2)
+            return usageError ("big-integer-step takes a scenario file and a step index");
+        return oracle::runBigIntegerStep (cwd.getChildFile (args[0]), args[1].getIntValue());
+    }
+
     if (command != "run" && command != "run-all")
         return usageError ("unknown command '" + command + "'");
 

@@ -155,7 +155,7 @@ int runScenarioSet (const std::vector<ScenarioFile>& files, const RunOptions& op
         {
             set (entry, "kind", kind->getPrefix());
             OutputSink sink (out, "scenarios/" + id);
-            outcome = kind->run (scenario, sink);
+            outcome = kind->run (scenario, sf.file, sink);
             outputs = sink.getRecords();
         }
         else
