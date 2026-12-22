@@ -100,6 +100,7 @@ its explicit `"kind"` field if it has one.
 | Kind (id prefix) | What it does | Outputs |
 |---|---|---|
 | `state/value_tree/listener` | Builds `ValueTree` objects with the `setup` ops, attaches recording `ValueTree::Listener`s, runs the `steps`, records every callback heard during the steps in order, and compares them with `expect.calls` (`sequence`, `set` or `multiset`). | `result.json` |
+| `state/formats` | Writes `ValueTree`s and `PropertiesFile`s in every form, and reads them, parts of them and other data back. | `result.json` |
 | `maths/big_integer` | Runs each step on `BigInteger` and records its result. | `result.json` |
 | `formats/wav` | Builds the scenario's files chunk by chunk, reads them with `WavAudioFormat`, and writes and re-reads files. | `result.json` |
 | `formats/aiff` | Reads a file given as hex with `AiffAudioFormat`, or writes one and reads it back; records the fields in `record`. | `result.json` |
@@ -163,6 +164,14 @@ What to know when reading them:
 - **Packets.** JUCE's converter from packets to bytes handles one group, so each group gets its own.
 - **Uninitialised memory.** MIDI steps run twice with different patterns in fresh memory; `"undetermined": true`
   replaces an answer that changed.
+- **State formats.** Bytes are hex, and trees are lists of nodes in the notation of the scenarios' schema. A dump looks
+  each value up by name, so for a repeated name every entry has the value that the name finds. `prefixes` has one
+  entry per length, from 0. `asserted` lists the parts (or lengths) during which JUCE made a debug assertion.
+  Every step runs in a child process with a 30 s limit: `"crashed": true` or `"timed_out": true` replaces the
+  part that ended it, and the parts after it still run. `"out_of_memory": true` means that an allocation failed;
+  except on Windows and with sanitizers the child has 4 GB of address space. Text that is not UTF-8 is
+  `{"utf8": hex}`, and `large_binary` and `large_array` summarise values too large to list. The address JUCE writes for an object is recorded as
+  `(address)`. Gzip bytes depend on the compressor, so compare them after decompression.
 - **Key files.** Every step runs in a child process; `"crashed": true` or `"timed_out": true` replaces its
   answer if JUCE ends or never returns. `generated.json` holds each text with the clock (milliseconds) just
   before and after the call. The dates in a text are in the machine's time zone (UTC in CI). A text cannot be

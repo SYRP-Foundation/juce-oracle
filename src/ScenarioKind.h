@@ -89,6 +89,11 @@ std::unique_ptr<ScenarioKind> makeKeyFileKind();
 std::unique_ptr<ScenarioKind> makeColoursKind();
 std::unique_ptr<ScenarioKind> makeImagesKind();
 std::unique_ptr<ScenarioKind> makePathsKind();
+std::unique_ptr<ScenarioKind> makeStateFormatsKind();
+
+/** Observes one "state/formats" step, read from a file holding { "step", "source", "fill", "first" }, and keeps
+    the answer file up to date after each part. The kind runs every step through this, in a child process. */
+int runStateFormatStep (const juce::File& requestFile, const juce::File& answerFile);
 
 /** Makes one "gfx/paths" stroke, read from a file holding { "calls", "stroke", "scale" }, and prints its lines. The
     kind makes strokes that may never return through this, in a child process. Returns an exit code. */

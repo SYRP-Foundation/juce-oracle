@@ -21,6 +21,8 @@ set(JUCE_ORACLE_TESTS
     b2_sampler_renders_notes
     b2_images_are_decoded_and_filtered
     b2_paths_are_flattened_and_stroked
+    b2_state_formats_are_written_and_read
+    b2_state_formats_survive_a_crash
     b2_colour_names_are_looked_up
     b2_midi_files_are_read_and_written
     b2_ump_conversions_are_recorded

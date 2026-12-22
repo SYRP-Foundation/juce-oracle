@@ -351,6 +351,56 @@ def b2_paths_are_flattened_and_stroked(c: Ctx):
     check(all(s.get("timed_out") is True and "lines" not in s for s in seen[4:]), f"{seen[4:]}")
 
 
+def b2_state_formats_are_written_and_read(c: Ctx):
+    values = [["i", {"int": -5}], ["l", {"int64": "9007199254740993"}], ["d", {"double": "3fb999999999999a"}],
+              ["s", {"string": "\u00e9\U0001f39b"}], ["b", {"binary": "00ff"}], ["a", {"array": [{"bool": True}, {"void": True}]}]]
+    write = {"op": "write_tree", "name": "tree", "nodes": [{"type": "T", "sets": [["gone", {"int": 1}], *values, ["gone"]]},
+                                                          {"type": "C", "parent": 0}]}
+    steps = [write,
+             {"op": "write_tree", "name": "object", "nodes": [{"type": "T", "sets": [["o", {"object": []}]]}]},
+             {"op": "read_tree", "name": "xml", "xml": "<T a='1'><C/></T>"},
+             {"op": "read_tree", "name": "cut", "tree": "tree", "form": "binary", "every_prefix": True},
+             {"op": "read_tree", "name": "more", "tree": "tree", "form": "gzip", "read_as": "gzip", "append": "00"},
+             {"op": "write_properties", "name": "file", "sets": [["k", {"string": "v"}], ["x", {"int": 2}], ["x"]]},
+             {"op": "load_properties", "name": "text", "text": "hello"},
+             {"op": "load_properties", "name": "again", "from": "file", "form": "compressed_binary"}]
+    _, _, seen = run_one(c, "b2_state", {"id": "state/formats/all", "steps": steps})
+    tree, obj, xml, cut, more, file, text, again = seen
+    dump = [{"type": "T", "properties": values}, {"type": "C", "parent": 0, "properties": []}]
+    check(tree["from_binary"] == dump and tree["from_gzip"] == dump and more["read"] == dump, f"{tree}")
+    check(zlib.decompress(bytes.fromhex(tree["gzip"])).hex() == tree["binary"], f"{tree}")
+    check([n["type"] for n in tree["from_xml"]] == ["T", "C"], f"{tree['from_xml']}")
+    # The address JUCE writes for an object is not kept, but its assertion is noted.
+    check(obj["xml_line"] == '<T o="Object 0x(address)"/>' and "xml_line" in obj["asserted"], f"{obj}")
+    check(xml["read"] == [{"type": "T", "properties": [["a", {"string": "1"}]]}, {"type": "C", "parent": 0, "properties": []}], f"{xml}")
+    check(len(cut["prefixes"]) == len(tree["binary"]) // 2 and cut["prefixes"][0] == [], f"{len(cut['prefixes'])}")
+    # Bytes given in the scenario are read like the ones JUCE wrote, and text that is not UTF-8 keeps its bytes.
+    _, _, (given, bad, large, undone) = run_one(c, "b2_state_bytes", {"id": "state/formats/bytes", "steps": [
+        {"op": "read_tree", "name": "given", "bytes": tree["binary"], "form": "binary"},
+        {"op": "read_tree", "name": "bad", "bytes": tree["binary"].replace("c3a9", "c328"), "form": "binary"},
+        {"op": "read_tree", "name": "large", "xml": '<T base64:b="1048577.VrC"/>'},
+        {"op": "write_tree", "name": "undone", "undo_last": True, "nodes": [{"type": "T", "sets": [["m", {"int": 1}], ["m", {"int": 2}]]}]}]})
+    check(given["read"] == dump, f"{given}")
+    check(dict(map(tuple, bad["read"][0]["properties"]))["s"] == {"string": {"utf8": "c328f09f8e9b"}}, f"{bad}")
+    check(large["read"][0]["properties"] == [["b", {"large_binary": {
+        "size": 1048577, "first_bytes": "163b" + "00" * 62, "others_are_zero": True}}]], f"{large}")
+    check(undone["from_binary"][0]["properties"] == [["m", {"int": 1}]], f"{undone}")
+    for form in ("xml", "binary", "compressed_binary"):
+        check(file[form]["save_returned"] and all(o == {"is_valid_file": True, "properties": [["k", "v"]]}
+                                                  for o in file[form]["opened_as"].values()), f"{file[form]}")
+    check(text["read"] == {"is_valid_file": False, "properties": []}, f"{text}")
+    check(again["read"] == {"is_valid_file": True, "properties": [["k", "v"]]}, f"{again}")
+
+
+def b2_state_formats_survive_a_crash(c: Ctx):
+    depth = 400000  # JUCE's XML reader calls itself for each level, and runs out of stack
+    _, _, (deep, after) = run_one(c, "b2_state_crash", {"id": "state/formats/deep", "steps": [
+        {"op": "read_tree", "name": "deep", "xml": "<a>" * depth + "</a>" * depth},
+        {"op": "read_tree", "name": "after", "xml": "<T/>"}]})
+    check(deep["read"].get("crashed") is True, f"{str(deep)[:500]}")
+    check(after["read"] == [{"type": "T", "properties": []}], f"{after}")
+
+
 def b2_colour_names_are_looked_up(c: Ctx):
     src = write_scenario(c.fresh("b2_colours_src"), {"id": "gfx/colours/names", "names": ["lime", "black"], "steps": [
         {"op": "colour_for_name", "each": "names"}, {"op": "colour_for_name", "args": ["not a colour"]}]})

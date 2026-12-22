@@ -38,6 +38,7 @@ std::vector<std::unique_ptr<ScenarioKind>> makeAllKinds()
     kinds.push_back (makeColoursKind());
     kinds.push_back (makeImagesKind());
     kinds.push_back (makePathsKind());
+    kinds.push_back (makeStateFormatsKind());
     kinds.push_back (makeSelfTestKind());
     // New kinds: add one line here and the source file to CMakeLists.txt.
     return kinds;
