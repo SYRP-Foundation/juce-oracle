@@ -11,7 +11,7 @@ class ChildStep
 {
 public:
     /** Throws ScenarioError when the process cannot be started. */
-    explicit ChildStep (juce::StringArray arguments);
+    explicit ChildStep (juce::StringArray arguments, juce::uint32 timeLimitMs = 90000);
     ~ChildStep();
 
     /** Waits for the object the child printed. Gives { "timed_out": true } when the time limit passed first
@@ -20,6 +20,7 @@ public:
 
 private:
     juce::ChildProcess process;
+    juce::uint32 limit;
     juce::uint32 started = juce::Time::getMillisecondCounter();
 };
 } // namespace oracle

@@ -2,8 +2,8 @@
 // Scenario kinds "midi/midi_file" (reading and writing standard MIDI files) and "midi/ump" (conversions
 // between MIDI 1.0 bytes and Universal MIDI Packets). Written against the public API only.
 #include "Fields.h"
-#include "MemoryFill.h"
 #include "ScenarioKind.h"
+#include "Steps.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -14,26 +14,6 @@ namespace oracle
 {
 namespace
 {
-/** Observes a step twice, with different patterns in fresh memory. The record gets "undetermined": true in
-    place of what was observed when the two differ, because JUCE then answered from uninitialised memory. */
-template <typename Observe>
-void observeStep (juce::var& record, Observe&& observe)
-{
-    juce::var seen[2];
-    for (int i = 0; i < 2; ++i)
-    {
-        const MemoryFill fill (i == 0 ? (unsigned char) 0x35 : (unsigned char) 0xca);
-        fill.dirtyStack();
-        seen[i] = observe();
-    }
-
-    if (toCanonicalJson (seen[0]) != toCanonicalJson (seen[1]))
-        set (record, "undetermined", true);
-    else
-        for (const auto& field : fields::asObject (seen[0], "observation"))
-            set (record, field.name.toString(), field.value);
-}
-
 template <typename Observe>
 Outcome runList (const juce::var& scenario, const juce::String& list, const juce::String& kind, OutputSink& sink, Observe&& observe)
 {

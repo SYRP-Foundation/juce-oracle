@@ -6,6 +6,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -81,6 +82,16 @@ inline juce::MemoryBlock asHexBytes (const juce::var& v, const juce::String& wha
     return bytes;
 }
 } // namespace fields
+
+/** A number for the output; JSON has no nan or infinity, so those are the strings "nan", "inf" and "-inf". */
+inline juce::var numberOrName (float n)
+{
+    if (std::isnan (n))
+        return "nan";
+    if (std::isinf (n))
+        return n > 0 ? "inf" : "-inf";
+    return (double) n;
+}
 
 inline juce::String toHex (const juce::MemoryBlock& bytes)
 {

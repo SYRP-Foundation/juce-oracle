@@ -78,12 +78,21 @@ std::unique_ptr<ScenarioKind> makeAiffFormatKind();
 std::unique_ptr<ScenarioKind> makeFlacFormatKind();
 std::unique_ptr<ScenarioKind> makeMp3FormatKind();
 std::unique_ptr<ScenarioKind> makeOpusFormatKind();
+std::unique_ptr<ScenarioKind> makeOggFormatKind();
+std::unique_ptr<ScenarioKind> makeFormatManagerKind();
+std::unique_ptr<ScenarioKind> makeSamplerKind();
 std::unique_ptr<ScenarioKind> makeMidiFileKind();
 std::unique_ptr<ScenarioKind> makeUmpKind();
 std::unique_ptr<ScenarioKind> makeBlowFishKind();
 std::unique_ptr<ScenarioKind> makeRsaKeyKind();
 std::unique_ptr<ScenarioKind> makeKeyFileKind();
 std::unique_ptr<ScenarioKind> makeColoursKind();
+std::unique_ptr<ScenarioKind> makeImagesKind();
+std::unique_ptr<ScenarioKind> makePathsKind();
+
+/** Makes one "gfx/paths" stroke, read from a file holding { "calls", "stroke", "scale" }, and prints its lines. The
+    kind makes strokes that may never return through this, in a child process. Returns an exit code. */
+int runPathStrokeStep (const juce::File& requestFile);
 
 /** Runs one "unlock/key_file" step, read from a file holding { "step", "text" }, and prints what it gave.
     The kind runs every step through this, in a child process. Returns an exit code. */

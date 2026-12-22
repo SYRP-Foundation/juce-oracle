@@ -16,6 +16,11 @@ set(JUCE_ORACLE_TESTS
     b2_flac_writes_the_ramp
     b2_mp3_reads_files_beside_the_scenario
     b2_opus_writes_the_tone
+    b2_ogg_keeps_the_file_it_wrote
+    b2_format_manager_opens_by_path_and_stream
+    b2_sampler_renders_notes
+    b2_images_are_decoded_and_filtered
+    b2_paths_are_flattened_and_stroked
     b2_colour_names_are_looked_up
     b2_midi_files_are_read_and_written
     b2_ump_conversions_are_recorded

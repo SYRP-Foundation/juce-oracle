@@ -32,8 +32,8 @@ To reuse an existing JUCE clone, add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JU
 pinned commit).
 
 The runner links `juce_core`, `juce_events`, `juce_data_structures`, `juce_cryptography`,
-`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC, MP3
-and Opus codecs) only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI or
+`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC, MP3, Opus
+and Ogg Vorbis codecs) only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI or
 audio-device module is linked, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
 configure step probes for them and prints "not found"; that is harmless). On Linux, `juce_graphics` and
 JUCE's build-time helper tool (`juceaide`, built during configure) do need the freetype and fontconfig
@@ -106,12 +106,17 @@ its explicit `"kind"` field if it has one.
 | `formats/flac` | Decodes FLAC files beside the scenario, and writes and decodes the schema's ramp signal with `FlacAudioFormat`. | `result.json` |
 | `formats/mp3` | Decodes MP3 files beside the scenario with `MP3AudioFormat`. | `result.json` |
 | `formats/opus` | Decodes Opus files beside the scenario, and writes and decodes the schema's tone with `OpusAudioFormat`. | `result.json` |
+| `formats/ogg` | The same with `OggVorbisAudioFormat`. The files JUCE wrote are kept, for SYRP to decode. | `result.json`, `written_<step>.ogg` |
+| `formats/manager` | Opens files with `AudioFormatManager` by path and as streams, and reads parts with `AudioSubsectionReader`. | `result.json` |
+| `formats/sampler` | Renders notes with a `Synthesiser`, `SamplerVoice` and `SamplerSound`. | `result.json` |
 | `midi/midi_file` | Reads MIDI files given as hex with `MidiFile`, with and without created note offs, and writes tracks. | `result.json` |
 | `midi/ump` | Converts between MIDI 1.0 bytes and Universal MIDI Packets of either protocol. | `result.json` |
 | `crypto/blow_fish` | `BlowFish` on word pairs and buffers (padding, byte order, bad buffers). | `result.json` |
 | `crypto/rsa_key` | `RSAKey` text form, `applyToValue`, and properties every created pair shares. | `result.json` |
 | `unlock/key_file` | `KeyGeneration` texts, and what `OnlineUnlockStatus::applyKeyFile` does with them, edited or not. | `result.json`, `generated.json` |
 | `gfx/colours` | Looks names up with `Colours::findColourForName`; `found` is false when JUCE gave the default back. | `result.json` |
+| `gfx/images` | Decodes image files, and applies `ImageConvolutionKernel`, `DropShadowEffect` and `GlowEffect`; records every pixel. | `result.json` |
+| `gfx/paths` | Makes `Path` shapes and `PathStrokeType` outlines and records their flattened lines. | `result.json` |
 | `oracle/selftest` | Harness self-test (fixtures only): a triangle-wave WAV and a JSON summary. | `signal.wav`, `summary.json` |
 
 `result.json` for `state/value_tree/listener` holds `observed` (the calls in the order JUCE made them;
@@ -141,9 +146,18 @@ What to know when reading them:
 - **AIFF writes.** `metadata_passed` lists the pairs given to the writer. Loop ends are marker identifiers in
   AIFF, so a loop position without a cue gets an extra marker; text JUCE has no AIFF key for is listed in
   `text_without_a_key`.
-- **FLAC, MP3 and Opus reads.** `file_sha256` identifies the input, because the scenario-set hash covers only JSON files.
-- **MP3 and Opus samples** are floating-point decoder output, so their last bits may differ between platforms; SYRP
+- **Reads of files beside the scenario.** `file_sha256` identifies the input, because the scenario-set hash covers only JSON files.
+- **MP3, Opus and Ogg samples** are floating-point decoder output, so their last bits may differ between platforms; SYRP
   compares them at its lossy-decode profile.
+- **Ogg files.** Each file JUCE writes holds a random stream number, so its bytes are marked `varies_by_run`.
+- **Format manager.** `registerBasicFormats` registers MP3 here, because this build turns it on; by default JUCE
+  does not. On macOS it also registers JUCE's Core Audio format.
+- **Sampler.** Blocks are also divided at each event, and events go straight to `noteOn` and `noteOff`, so they
+  land on their frame with their exact velocity. A `MidiBuffer` would round the velocity to 7 bits.
+- **Images.** `rows` has one string per row, with each pixel's unpremultiplied ARGB. Images that the harness makes
+  are software images on every platform. JUCE decodes PNG, JPEG and GIF with system code on macOS.
+- **Paths.** A line is `[x1, y1, x2, y2, closes]`, with 1 when it closes its sub-path. Dashes that are not all
+  longer than zero run in a child process with a 10 s limit, because JUCE may never return.
 - **MIDI files.** An event is `[timestamp, bytes]`, and a note on has a third entry: the index of its note off,
   or -1. `type` is null when JUCE did not report one. `seconds` holds the timestamps after conversion.
 - **Packets.** JUCE's converter from packets to bytes handles one group, so each group gets its own.
@@ -211,5 +225,5 @@ Only GitHub-owned actions are used, each pinned to a commit SHA; `scripts/lint_w
 | Behaviour | Tests |
 |---|---|
 | B1 runner built against JUCE 9.0.4 | `b1_runner_reports_juce_9_0_4`, `b1_lists_supported_kinds`, `b1_cli_usage_errors_exit_2` |
-| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_mp3_reads_files_beside_the_scenario`, `b2_midi_files_are_read_and_written`, `b2_ump_conversions_are_recorded`, `b2_opus_writes_the_tone`, `b2_colour_names_are_looked_up`, `b2_crypto_records_layouts`, `b2_key_files_are_generated_and_applied`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
+| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_mp3_reads_files_beside_the_scenario`, `b2_midi_files_are_read_and_written`, `b2_ump_conversions_are_recorded`, `b2_opus_writes_the_tone`, `b2_ogg_keeps_the_file_it_wrote`, `b2_format_manager_opens_by_path_and_stream`, `b2_sampler_renders_notes`, `b2_images_are_decoded_and_filtered`, `b2_paths_are_flattened_and_stroked`, `b2_colour_names_are_looked_up`, `b2_crypto_records_layouts`, `b2_key_files_are_generated_and_applied`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
 | B3 publishing | `b3_workflow_lint` (skipped without PyYAML), `b3_release_dry_run` |

@@ -2,9 +2,9 @@
 #include "AudioFiles.h"
 
 #include "Hashing.h"
+#include "InputFiles.h"
 #include "MemoryFill.h"
 
-#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -17,15 +17,6 @@ constexpr juce::int64 maxSamplesPerRead = 1 << 20;
 
 // A bad count can also make JUCE report hundreds of thousands of metadata pairs; keep the first ones.
 constexpr int maxMetadataPairs = 1000;
-
-juce::var sampleToVar (float s)
-{
-    if (std::isnan (s))
-        return "nan";
-    if (std::isinf (s))
-        return s > 0 ? "inf" : "-inf";
-    return (double) s;
-}
 
 // What memory holds before the two reads: the destination's samples, and every byte of other memory.
 struct Precondition
@@ -53,13 +44,20 @@ bool readInto (juce::AudioFormatReader& reader, juce::int64 start, int frames, C
 } // namespace
 
 OpenedFile::OpenedFile (juce::AudioFormat& format, const juce::MemoryBlock& bytes)
+    : OpenedFile ([&]
+      {
+          return std::unique_ptr<juce::AudioFormatReader> (format.createReaderFor (new juce::MemoryInputStream (bytes, true), true));
+      })
+{
+}
+
+OpenedFile::OpenedFile (const std::function<std::unique_ptr<juce::AudioFormatReader>()>& open)
 {
     for (int i = 0; i < 2; ++i)
     {
         const MemoryFill fill (preconditions[i].memory);
-        auto stream = std::make_unique<juce::MemoryInputStream> (bytes, true);
         fill.dirtyStack();
-        readers[i].reset (format.createReaderFor (stream.release(), true));
+        readers[i] = open();
     }
 }
 
@@ -100,7 +98,7 @@ juce::var readSamples (const OpenedFile& file, juce::int64 start, juce::int64 fr
         for (size_t i = 0; i < samples[0][c].size(); ++i)
         {
             const bool same = std::memcmp (&samples[0][c][i], &samples[1][c][i], sizeof (float)) == 0;
-            list.add (same ? sampleToVar (samples[0][c][i]) : juce::var());
+            list.add (same ? numberOrName (samples[0][c][i]) : juce::var());
             undetermined += same ? 0 : 1;
         }
         channels.add (list);
@@ -183,50 +181,48 @@ juce::var describeWholeFile (const OpenedFile& file)
     return result;
 }
 
+juce::Array<juce::var> readRanges (const OpenedFile& file, const juce::var& ranges)
+{
+    juce::Array<juce::var> result;
+    for (const auto& r : fields::asArray (ranges, "ranges"))
+    {
+        const auto range = fields::asArray (r, "ranges[]");
+        if (range.size() != 2)
+            throw ScenarioError ("a range is [start, frames]");
+        const auto start = fields::asInt (range[0], "range start");
+        const auto frames = fields::asInt (range[1], "range frames", 1);
+        const auto samples = readSamples (file, start, frames);
+
+        auto item = makeObject();
+        set (item, "start", start);
+        set (item, "frames", frames);
+        set (item, "read_ok", samples["ok"]);
+        set (item, "samples_f32", samples["samples_f32"]);
+        for (const auto* note : { "omitted", "undetermined_samples" })
+            if (has (samples, note))
+                set (item, note, samples[note]);
+        result.add (item);
+    }
+    return result;
+}
+
 juce::var readFileBeside (juce::AudioFormat& format, const juce::String& extension, const juce::var& step,
                           const juce::File& scenarioDirectory)
 {
-    const auto name = fields::asString (step["file"], "file");
-    const auto leaf = name.fromFirstOccurrenceOf ("inputs/", false, false);
-    if (! name.startsWith ("inputs/") || ! leaf.endsWith (extension)
-        || ! leaf.dropLastCharacters (extension.length()).containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789_"))
+    const auto input = findInput (step, scenarioDirectory);
+    if (! input.getFileName().endsWith (extension))
         throw ScenarioError ("file must look like inputs/<name>" + extension);
-
-    juce::MemoryBlock bytes;
-    if (! scenarioDirectory.getChildFile (name).loadFileAsData (bytes))
-        throw ScenarioError ("cannot read " + name);
+    const auto bytes = loadInput (input);
 
     auto record = makeObject();
     set (record, "op", "read");
-    set (record, "file", name);
+    set (record, "file", step["file"]);
     set (record, "file_sha256", sha256Hex (bytes)); // the scenario-set hash covers only the JSON files
 
     const OpenedFile file (format, bytes);
     auto described = describeReader (file);
     if (file.isOpen())
-    {
-        juce::Array<juce::var> ranges;
-        for (const auto& r : fields::asArray (step["ranges"], "ranges"))
-        {
-            const auto range = fields::asArray (r, "ranges[]");
-            if (range.size() != 2)
-                throw ScenarioError ("a range is [start, frames]");
-            const auto start = fields::asInt (range[0], "range start");
-            const auto frames = fields::asInt (range[1], "range frames", 1);
-            const auto samples = readSamples (file, start, frames);
-
-            auto item = makeObject();
-            set (item, "start", start);
-            set (item, "frames", frames);
-            set (item, "read_ok", samples["ok"]);
-            set (item, "samples_f32", samples["samples_f32"]);
-            for (const auto* note : { "omitted", "undetermined_samples" })
-                if (has (samples, note))
-                    set (item, note, samples[note]);
-            ranges.add (item);
-        }
-        set (described, "ranges", ranges);
-    }
+        set (described, "ranges", readRanges (file, step["ranges"]));
     set (record, "read", described);
     return record;
 }

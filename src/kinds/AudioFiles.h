@@ -6,6 +6,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -18,6 +19,9 @@ using Channels = std::vector<std::vector<float>>;
 struct OpenedFile
 {
     OpenedFile (juce::AudioFormat& format, const juce::MemoryBlock& bytes);
+
+    /** The same for a reader made in some other way; open is called twice. */
+    explicit OpenedFile (const std::function<std::unique_ptr<juce::AudioFormatReader>()>& open);
 
     /** False when JUCE makes no reader. */
     bool isOpen() const { return readers[0] != nullptr && readers[1] != nullptr; }
@@ -40,6 +44,9 @@ juce::var describeReader (const OpenedFile& file);
 
 /** describeReader plus "read_ok" and "samples_f32" for the whole file. */
 juce::var describeWholeFile (const OpenedFile& file);
+
+/** Reads each [start, frames] of ranges and returns one { "start", "frames", "read_ok", "samples_f32" } for each. */
+juce::Array<juce::var> readRanges (const OpenedFile& file, const juce::var& ranges);
 
 /** Runs a "read" step: opens step["file"] ("inputs/<name><extension>", beside the scenario) and records what
     the reader reports and the samples of each [start, frames] in step["ranges"]. */
