@@ -41,6 +41,11 @@ juce::var describeReader (const OpenedFile& file);
 /** describeReader plus "read_ok" and "samples_f32" for the whole file. */
 juce::var describeWholeFile (const OpenedFile& file);
 
+/** Runs a "read" step: opens step["file"] ("inputs/<name><extension>", beside the scenario) and records what
+    the reader reports and the samples of each [start, frames] in step["ranges"]. */
+juce::var readFileBeside (juce::AudioFormat& format, const juce::String& extension, const juce::var& step,
+                          const juce::File& scenarioDirectory);
+
 struct Written
 {
     bool writerCreated = false;

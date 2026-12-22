@@ -2,7 +2,6 @@
 // Scenario kind "formats/flac": decodes FLAC files that sit beside the scenario, and writes the schema's
 // ramp signal with FlacAudioFormat and decodes it again.
 #include "AudioFiles.h"
-#include "Hashing.h"
 #include "ScenarioKind.h"
 
 namespace oracle
@@ -41,7 +40,7 @@ public:
                 where = "steps[" + juce::String (i) + "]";
                 const auto op = fields::asString (steps[i]["op"], "op");
                 if (op == "read")
-                    observed.add (read (steps[i], scenarioFile.getParentDirectory()));
+                    observed.add (readFileBeside (format, ".flac", steps[i], scenarioFile.getParentDirectory()));
                 else if (op == "write")
                     observed.add (write (steps[i]));
                 else
@@ -58,53 +57,6 @@ public:
 
 private:
     juce::FlacAudioFormat format;
-
-    juce::var read (const juce::var& step, const juce::File& scenarioDirectory)
-    {
-        const auto name = fields::asString (step["file"], "file");
-        const auto leaf = name.fromFirstOccurrenceOf ("inputs/", false, false);
-        if (! name.startsWith ("inputs/") || ! leaf.endsWith (".flac")
-            || ! leaf.dropLastCharacters (5).containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789_"))
-            throw ScenarioError ("file must look like inputs/<name>.flac");
-
-        juce::MemoryBlock bytes;
-        if (! scenarioDirectory.getChildFile (name).loadFileAsData (bytes))
-            throw ScenarioError ("cannot read " + name);
-
-        auto record = makeObject();
-        set (record, "op", "read");
-        set (record, "file", name);
-        set (record, "file_sha256", sha256Hex (bytes)); // the scenario-set hash covers only the JSON files
-
-        const OpenedFile file (format, bytes);
-        auto described = describeReader (file);
-        if (file.isOpen())
-        {
-            juce::Array<juce::var> ranges;
-            for (const auto& r : fields::asArray (step["ranges"], "ranges"))
-            {
-                const auto range = fields::asArray (r, "ranges[]");
-                if (range.size() != 2)
-                    throw ScenarioError ("a range is [start, frames]");
-                const auto start = fields::asInt (range[0], "range start");
-                const auto frames = fields::asInt (range[1], "range frames", 1);
-                const auto samples = readSamples (file, start, frames);
-
-                auto item = makeObject();
-                set (item, "start", start);
-                set (item, "frames", frames);
-                set (item, "read_ok", samples["ok"]);
-                set (item, "samples_f32", samples["samples_f32"]);
-                for (const auto* note : { "omitted", "undetermined_samples" })
-                    if (has (samples, note))
-                        set (item, note, samples[note]);
-                ranges.add (item);
-            }
-            set (described, "ranges", ranges);
-        }
-        set (record, "read", described);
-        return record;
-    }
 
     juce::var write (const juce::var& step)
     {

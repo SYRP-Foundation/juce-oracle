@@ -71,7 +71,7 @@ def b1_lists_supported_kinds(c: Ctx):
     check("state/value_tree/listener" in kinds, f"kinds: {sorted(kinds)}")
     check(kinds["state/value_tree/listener"]["outputs"] == ["result.json"], "listener kind outputs")
     for prefix in ("maths/big_integer", "formats/wav", "formats/aiff", "formats/flac", "crypto/blow_fish",
-                   "crypto/rsa_key", "unlock/key_file"):
+                   "crypto/rsa_key", "unlock/key_file", "formats/mp3", "midi/midi_file", "midi/ump"):
         check(prefix in kinds, f"{prefix} missing from {sorted(kinds)}")
 
 
@@ -213,6 +213,38 @@ def b2_flac_reads_files_beside_the_scenario(c: Ctx):
     check(entries["formats/flac/missing"]["status"] == entries["formats/flac/outside"]["status"] == "error", f"{entries}")
 
 
+def b2_mp3_reads_files_beside_the_scenario(c: Ctx):
+    root = c.fresh("b2_mp3_src")
+    src = write_scenario(root, {"id": "formats/mp3/silence", "steps": [
+        {"op": "read", "file": "inputs/silence.mp3", "ranges": [[100, 3]]}]})
+    (src.parent / "inputs").mkdir()
+    # Frames of 128 kb/s mono at 44.1 kHz with nothing in them: 417 bytes, 1152 samples each.
+    (src.parent / "inputs" / "silence.mp3").write_bytes((bytes.fromhex("fffb90c0") + bytes(413)) * 10)
+    out = c.fresh("b2_mp3")
+    c.run("run", src, "--out", out)
+    (step,) = observed(out, json.loads((out / "manifest.json").read_text())["scenarios"][0])
+    read = step["read"]
+    check((read["sample_rate"], read["num_channels"], read["length_in_samples"]) == (44100, 1, 11520), f"{read}")
+    check(read["ranges"][0]["samples_f32"] == [[0.0, 0.0, 0.0]], f"{read}")
+
+
+def b2_midi_files_are_read_and_written(c: Ctx):
+    out, manifest = c.run_fixtures("b2_midi_file")
+    note, bad, written = observed(out, by_id(manifest)["midi/midi_file/fixture_read_and_write"])
+    read = note["with_note_offs"]
+    check(read["tracks"] == [[[0.0, "903c64", 1], [96.0, "903c00"], [96.0, "ff2f00"]]], f"{read}")
+    check((read["type"], read["time_format"], read["seconds"]) == (0, 96, [[0.0, 0.5, 0.5]]), f"{read}")
+    check(not bad["with_note_offs"]["ok"] and bad["with_note_offs"]["type"] is None, f"{bad}")
+    check(bytes.fromhex(written["hex"])[8:14] == bytes.fromhex("00010001e728"), f"{written}")
+
+
+def b2_ump_conversions_are_recorded(c: Ctx):
+    out, manifest = c.run_fixtures("b2_ump")
+    cases = observed(out, by_id(manifest)["midi/ump/fixture_conversions"])
+    check([s.get("packets") for s in cases[:3]] == [[["40903c00", "ffff0000"]], [["20903c40"]], [["22903c64"]]], f"{cases}")
+    check(cases[3]["bytes_by_group"] == {"0": "f00102f7", "5": "f009f7"}, f"{cases}")
+
+
 def b2_flac_writes_the_ramp(c: Ctx):
     out, manifest = c.run_fixtures("b2_flac_write")
     written, unlisted = observed(out, by_id(manifest)["formats/flac/fixture_write"])
@@ -262,6 +294,10 @@ def b2_mistyped_fields_are_errors(c: Ctx):
             "metadata": {"nope": "x"}, "channels": [[0.0]]}]}]},
         "formats/aiff/unknown_field": {"op": "read", "input_hex": "464f524d", "record": ["colour"]},
         "formats/flac/unknown_op": {"steps": [{"op": "transcode"}]},
+        "formats/mp3/write": {"steps": [{"op": "write"}]},
+        "midi/midi_file/odd_event": {"steps": [{"op": "write", "name": "a", "type": 1, "time_format": 96,
+                                                "tracks": [[[0, "903"]]]}]},
+        "midi/ump/short_word": {"cases": [{"op": "midi1ToMidi2", "name": "a", "words": [["20903c"]]}]},
         "crypto/blow_fish/long_key": {"steps": [{"op": "encrypt", "key": "00" * 73, "data": ""}]},
         "unlock/key_file/unknown_source": {"steps": [{**apply, "from": "nowhere"}]},
         "unlock/key_file/unknown_edit": {"steps": [{**apply, "text": "x", "edits": [{"cut": ["a", "b"]}]}]},
@@ -299,8 +335,8 @@ def b2_manifest_hashes_match_outputs(c: Ctx):
     out, manifest = c.run_fixtures("b2_manifest")
     problems = verify_output.verify(out, FIXTURES / "scenarios")
     check(not problems, "; ".join(problems))
-    check(manifest["scenario_set"]["count"] == 10, "schema files must not count as scenarios")
-    check(manifest["summary"] == {"error": 0, "fail": 1, "pass": 9, "unsupported": 0}, f"{manifest['summary']}")
+    check(manifest["scenario_set"]["count"] == 12, "schema files must not count as scenarios")
+    check(manifest["summary"] == {"error": 0, "fail": 1, "pass": 11, "unsupported": 0}, f"{manifest['summary']}")
 
 
 def b2_scenario_set_hash_matches_reference(c: Ctx):
@@ -438,7 +474,7 @@ def b3_release_dry_run(c: Ctx):
                                        "juce-oracle-macos-arm64.tar.gz", "manifest-linux-x64.json",
                                        "manifest-macos-arm64.json", "release.json"]), f"{release['assets']}")
     cross = json.loads((staging / "cross-platform.json").read_text())
-    check(cross["identical"] and cross["outputs_compared"] == 12, f"{cross}")
+    check(cross["identical"] and cross["outputs_compared"] == 14, f"{cross}")
 
     # An existing release: identical manifests skip the upload; differing ones fail unless --replace.
     existing = c.fresh("b3_existing")
