@@ -20,6 +20,7 @@ options:
   --replace              replace <dir> if it holds a previous oracle output
   --label <name>         platform label recorded in the manifest (default <os>-<arch>)
   --oracle-commit <sha>  this repository's commit, recorded in the manifest
+  --scenarios-commit <sha>  the commit the scenarios come from, recorded in the manifest
 
 exit codes: 0 ok, 1 scenario error, 2 usage, 3 environment, 4 strict mismatch
 )";
@@ -149,6 +150,11 @@ int main (int argc, char* argv[])
         {
             if (! value (options.oracleCommit))
                 return usageError ("--oracle-commit needs a value");
+        }
+        else if (a == "--scenarios-commit")
+        {
+            if (! value (options.scenariosCommit))
+                return usageError ("--scenarios-commit needs a value");
         }
         else if (a == "--strict")
             options.strict = true;

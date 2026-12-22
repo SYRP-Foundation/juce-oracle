@@ -32,8 +32,8 @@ To reuse an existing JUCE clone, add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JU
 pinned commit).
 
 The runner links `juce_core`, `juce_events`, `juce_data_structures`, `juce_cryptography`,
-`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC and MP3
-codecs) only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI or
+`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC, MP3
+and Opus codecs) only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI or
 audio-device module is linked, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
 configure step probes for them and prints "not found"; that is harmless). On Linux, `juce_graphics` and
 JUCE's build-time helper tool (`juceaide`, built during configure) do need the freetype and fontconfig
@@ -52,7 +52,7 @@ juce-oracle version                                      # oracle and linked JUC
 Options for `run`/`run-all`: `--strict` (exit 4 if a scenario fails its `expect` block or is
 unsupported), `--replace` (overwrite a previous oracle output directory; a directory without a
 `manifest.json` is never deleted), `--label <name>` (platform label, default `<os>-<arch>`),
-`--oracle-commit <sha>`.
+`--oracle-commit <sha>` and `--scenarios-commit <sha>` (recorded in the manifest).
 
 Exit codes: 0 every scenario ran (pass, fail or unsupported), 1 some scenario could not be run (error),
 2 usage, 3 output directory unusable, 4 `--strict` mismatch.
@@ -105,6 +105,7 @@ its explicit `"kind"` field if it has one.
 | `formats/aiff` | Reads a file given as hex with `AiffAudioFormat`, or writes one and reads it back; records the fields in `record`. | `result.json` |
 | `formats/flac` | Decodes FLAC files beside the scenario, and writes and decodes the schema's ramp signal with `FlacAudioFormat`. | `result.json` |
 | `formats/mp3` | Decodes MP3 files beside the scenario with `MP3AudioFormat`. | `result.json` |
+| `formats/opus` | Decodes Opus files beside the scenario, and writes and decodes the schema's tone with `OpusAudioFormat`. | `result.json` |
 | `midi/midi_file` | Reads MIDI files given as hex with `MidiFile`, with and without created note offs, and writes tracks. | `result.json` |
 | `midi/ump` | Converts between MIDI 1.0 bytes and Universal MIDI Packets of either protocol. | `result.json` |
 | `crypto/blow_fish` | `BlowFish` on word pairs and buffers (padding, byte order, bad buffers). | `result.json` |
@@ -140,8 +141,8 @@ What to know when reading them:
 - **AIFF writes.** `metadata_passed` lists the pairs given to the writer. Loop ends are marker identifiers in
   AIFF, so a loop position without a cue gets an extra marker; text JUCE has no AIFF key for is listed in
   `text_without_a_key`.
-- **FLAC and MP3 reads.** `file_sha256` identifies the input, because the scenario-set hash covers only JSON files.
-- **MP3 samples** are floating-point decoder output, so their last bits may differ between platforms; SYRP
+- **FLAC, MP3 and Opus reads.** `file_sha256` identifies the input, because the scenario-set hash covers only JSON files.
+- **MP3 and Opus samples** are floating-point decoder output, so their last bits may differ between platforms; SYRP
   compares them at its lossy-decode profile.
 - **MIDI files.** An event is `[timestamp, bytes]`, and a note on has a third entry: the index of its note off,
   or -1. `type` is null when JUCE did not report one. `seconds` holds the timestamps after conversion.
@@ -150,7 +151,8 @@ What to know when reading them:
   replaces an answer that changed.
 - **Key files.** Every step runs in a child process; `"crashed": true` or `"timed_out": true` replaces its
   answer if JUCE ends or never returns. `generated.json` holds each text with the clock (milliseconds) just
-  before and after the call. The dates in a text are in the machine's time zone (UTC in CI).
+  before and after the call. The dates in a text are in the machine's time zone (UTC in CI). A text cannot be
+  compared byte for byte, because it holds its creation time: compare what the `apply` steps report.
 
 SYRP's crypto scenarios do not exist yet: `tests/fixtures/scenarios/crypto/` holds this repository's own.
 
@@ -174,11 +176,12 @@ through `OutputSink::writeBytes` once a rendering kind exists.
 
 ## CI and releases
 
-`.github/workflows/oracle.yml` builds on `ubuntu-24.04`, `macos-15` and `windows-2022`, runs ctest, runs
+`.github/workflows/oracle.yml` builds on `ubuntu-24.04`, `macos-26` and `windows-2022`, runs ctest, runs
 every scenario in SYRP's `parity/scenarios` (from `SYRP-Foundation/SYRP`, ref `main` or the
-`workflow_dispatch` input `syrp_ref`), verifies the output, and uploads it as an artefact. While SYRP is
+`workflow_dispatch` input `syrp_ref`, resolved to one commit before the builds start, so that every platform
+runs the same set), verifies the output, and uploads it as an artefact. While SYRP is
 private, add a repository secret `SYRP_READ_TOKEN` (a fine-grained token with read access to SYRP's
-contents).
+contents). A Linux job also runs the tests under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 On `main` (push, the daily schedule, or a manual run with `publish`), the `publish` job runs
 `scripts/publish_release.py`, which creates or updates the release **`scenarios-<scenario-set hash>`**
@@ -190,7 +193,7 @@ that were `unsupported` updates the assets; any other difference fails unless `r
 | `juce-oracle-<label>.tar.gz` | the output directory of one platform (`linux-x64`, `macos-arm64`, `windows-x64`) |
 | `manifest-<label>.json` | that platform's manifest |
 | `cross-platform.json` | output files and statuses that differ between platforms (ideally none) |
-| `release.json` | tag, scenario set, JUCE tag and commit, oracle commit, per-platform summary, asset list |
+| `release.json` | tag, scenario set, JUCE tag and commit, oracle and SYRP commits, per-platform summary, asset list |
 
 SYRP CI downloads by hash, for example:
 
@@ -208,5 +211,5 @@ Only GitHub-owned actions are used, each pinned to a commit SHA; `scripts/lint_w
 | Behaviour | Tests |
 |---|---|
 | B1 runner built against JUCE 9.0.4 | `b1_runner_reports_juce_9_0_4`, `b1_lists_supported_kinds`, `b1_cli_usage_errors_exit_2` |
-| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_mp3_reads_files_beside_the_scenario`, `b2_midi_files_are_read_and_written`, `b2_ump_conversions_are_recorded`, `b2_colour_names_are_looked_up`, `b2_crypto_records_layouts`, `b2_key_files_are_generated_and_applied`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
+| B2 scenarios in, outputs and hashed manifest out | `b2_value_tree_listener_fixtures_run`, `b2_big_integer_records_every_step`, `b2_big_integer_steps_that_never_return_time_out`, `b2_wav_reads_built_files_and_writes`, `b2_aiff_writes_and_records_requested_fields`, `b2_truncated_audio_is_reproducible`, `b2_flac_reads_files_beside_the_scenario`, `b2_flac_writes_the_ramp`, `b2_mp3_reads_files_beside_the_scenario`, `b2_midi_files_are_read_and_written`, `b2_ump_conversions_are_recorded`, `b2_opus_writes_the_tone`, `b2_colour_names_are_looked_up`, `b2_crypto_records_layouts`, `b2_key_files_are_generated_and_applied`, `b2_mistyped_fields_are_errors`, `b2_selftest_writes_valid_wav`, `b2_manifest_hashes_match_outputs`, `b2_scenario_set_hash_matches_reference`, `b2_outputs_are_deterministic`, `b2_unsupported_kind_is_reported`, `b2_malformed_scenario_is_an_error`, `b2_refuses_non_empty_output_dir`, `b2_syrp_scenarios_run` (skipped without `JUCE_ORACLE_SCENARIOS_DIR`) |
 | B3 publishing | `b3_workflow_lint` (skipped without PyYAML), `b3_release_dry_run` |

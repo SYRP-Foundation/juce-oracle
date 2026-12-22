@@ -6,6 +6,7 @@ usage: oracle_tests.py <test-name> <path-to-juce-oracle> <work-dir> [scenarios-d
 Exit 0 pass, 1 fail, 77 skipped."""
 import hashlib
 import json
+import math
 import os
 import shutil
 import struct
@@ -72,7 +73,7 @@ def b1_lists_supported_kinds(c: Ctx):
     check(kinds["state/value_tree/listener"]["outputs"] == ["result.json"], "listener kind outputs")
     for prefix in ("maths/big_integer", "formats/wav", "formats/aiff", "formats/flac", "crypto/blow_fish",
                    "crypto/rsa_key", "unlock/key_file", "formats/mp3", "midi/midi_file", "midi/ump",
-                   "gfx/colours"):
+                   "gfx/colours", "formats/opus"):
         check(prefix in kinds, f"{prefix} missing from {sorted(kinds)}")
 
 
@@ -246,6 +247,21 @@ def b2_ump_conversions_are_recorded(c: Ctx):
     check(cases[3]["bytes_by_group"] == {"0": "f00102f7", "5": "f009f7"}, f"{cases}")
 
 
+def b2_opus_writes_the_tone(c: Ctx):
+    step = {"op": "write", "sample_rate": 48000, "channels": 1, "frames": 9600, "quality": 5}
+    src = write_scenario(c.fresh("b2_opus_src"), {"id": "formats/opus/tone", "steps": [step, {**step, "quality": 999}]})
+    out = c.fresh("b2_opus")
+    c.run("run", src, "--out", out)
+    written, unlisted = observed(out, json.loads((out / "manifest.json").read_text())["scenarios"][0])
+    read = written["read"]
+    check(read["sample_rate"] == 48000 and read["num_channels"] == 1, f"{ {k: v for k, v in read.items() if k != 'samples_f32'} }")
+    # Lossy, so only roughly the tone: 0.5 * sin at 300 Hz, away from the ends.
+    worst = max(abs(s - 0.5 * math.sin(2 * math.pi * 300 * i / 48000))
+                for i, s in enumerate(read["samples_f32"][0]) if 2000 <= i < 7600)
+    check(worst < 0.05, f"off by {worst}")
+    check(unlisted["quality_supported"] is False and "read" not in unlisted, f"{unlisted}")
+
+
 def b2_colour_names_are_looked_up(c: Ctx):
     src = write_scenario(c.fresh("b2_colours_src"), {"id": "gfx/colours/names", "names": ["lime", "black"], "steps": [
         {"op": "colour_for_name", "each": "names"}, {"op": "colour_for_name", "args": ["not a colour"]}]})
@@ -305,6 +321,7 @@ def b2_mistyped_fields_are_errors(c: Ctx):
             "metadata": {"nope": "x"}, "channels": [[0.0]]}]}]},
         "formats/aiff/unknown_field": {"op": "read", "input_hex": "464f524d", "record": ["colour"]},
         "formats/flac/unknown_op": {"steps": [{"op": "transcode"}]},
+        "formats/opus/unknown_op": {"steps": [{"op": "transcode"}]},
         "formats/mp3/write": {"steps": [{"op": "write"}]},
         "midi/midi_file/odd_event": {"steps": [{"op": "write", "name": "a", "type": 1, "time_format": 96,
                                                 "tracks": [[[0, "903"]]]}]},
@@ -468,12 +485,23 @@ def b3_workflow_lint(c: Ctx):
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "lint_workflow.py")], capture_output=True, text=True)
     check(p.returncode == 0, p.stdout + p.stderr)
 
+    # Each platform looking up a moving branch by itself must be refused.
+    text = (ROOT / ".github" / "workflows" / "oracle.yml").read_text(encoding="utf-8")
+    pinned = "ref: ${{ needs.resolve.outputs.sha }}"
+    check(pinned in text, "SYRP checkout not found")
+    unpinned = c.fresh("b3_lint")
+    unpinned.mkdir()
+    (unpinned / "oracle.yml").write_text(text.replace(pinned, "ref: ${{ env.SYRP_REF }}", 1), encoding="utf-8")
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "lint_workflow.py"), str(unpinned / "oracle.yml")],
+                       capture_output=True, text=True)
+    check(p.returncode == 1 and "must be checked out at the commit" in p.stderr, p.stdout + p.stderr)
+
 
 def b3_release_dry_run(c: Ctx):
     artifacts = c.fresh("b3_artifacts")
     for label in ("linux-x64", "macos-arm64"):
         c.run("run-all", FIXTURES / "scenarios", "--out", artifacts / label, "--label", label,
-              "--oracle-commit", "0" * 40)
+              "--oracle-commit", "0" * 40, "--scenarios-commit", "1" * 40)
     staging = c.fresh("b3_staging")
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "publish_release.py"), "--artifacts", str(artifacts),
                         "--staging", str(staging), "--dry-run"], capture_output=True, text=True)
@@ -485,6 +513,7 @@ def b3_release_dry_run(c: Ctx):
     check(release["assets"] == sorted(["cross-platform.json", "juce-oracle-linux-x64.tar.gz",
                                        "juce-oracle-macos-arm64.tar.gz", "manifest-linux-x64.json",
                                        "manifest-macos-arm64.json", "release.json"]), f"{release['assets']}")
+    check(release["scenario_set"]["commit"] == "1" * 40, f"{release['scenario_set']}")
     cross = json.loads((staging / "cross-platform.json").read_text())
     check(cross["identical"] and cross["outputs_compared"] == 14, f"{cross}")
 

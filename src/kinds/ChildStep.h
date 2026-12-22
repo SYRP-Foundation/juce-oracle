@@ -15,7 +15,7 @@ public:
     ~ChildStep();
 
     /** Waits for the object the child printed. Gives { "timed_out": true } when the time limit passed first
-        (the child is killed), and { "crashed": true } when the child ended without printing one. */
+        (the child is killed), and { "crashed": true, "exit_code" } when the child ended without printing one. */
     juce::var finish();
 
 private:

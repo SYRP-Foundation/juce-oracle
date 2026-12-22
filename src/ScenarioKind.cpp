@@ -26,6 +26,7 @@ std::vector<std::unique_ptr<ScenarioKind>> makeAllKinds()
     kinds.push_back (makeAiffFormatKind());
     kinds.push_back (makeFlacFormatKind());
     kinds.push_back (makeMp3FormatKind());
+    kinds.push_back (makeOpusFormatKind());
     kinds.push_back (makeMidiFileKind());
     kinds.push_back (makeUmpKind());
     kinds.push_back (makeBlowFishKind());

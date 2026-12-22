@@ -191,6 +191,7 @@ int runScenarioSet (const std::vector<ScenarioFile>& files, const RunOptions& op
     auto set_ = makeObject();
     set (set_, "hash", scenarioSetHash (files));
     set (set_, "count", (int) files.size());
+    set (set_, "commit", options.scenariosCommit);
 
     auto summary = makeObject();
     for (const auto& [k, v] : counts)

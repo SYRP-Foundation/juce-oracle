@@ -77,6 +77,7 @@ std::unique_ptr<ScenarioKind> makeWavFormatKind();
 std::unique_ptr<ScenarioKind> makeAiffFormatKind();
 std::unique_ptr<ScenarioKind> makeFlacFormatKind();
 std::unique_ptr<ScenarioKind> makeMp3FormatKind();
+std::unique_ptr<ScenarioKind> makeOpusFormatKind();
 std::unique_ptr<ScenarioKind> makeMidiFileKind();
 std::unique_ptr<ScenarioKind> makeUmpKind();
 std::unique_ptr<ScenarioKind> makeBlowFishKind();

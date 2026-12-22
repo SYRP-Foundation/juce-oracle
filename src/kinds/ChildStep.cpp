@@ -47,7 +47,11 @@ juce::var ChildStep::finish()
 
     juce::var answer;
     if (juce::JSON::parse (process.readAllProcessOutput(), answer).failed() || answer.getDynamicObject() == nullptr)
-        return flag ("crashed");
+    {
+        auto crashed = flag ("crashed");
+        set (crashed, "exit_code", (int) process.getExitCode());
+        return crashed;
+    }
     return answer;
 }
 } // namespace oracle

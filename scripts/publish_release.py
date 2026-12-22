@@ -14,7 +14,7 @@ Assets uploaded (for a new release, newly supported scenarios, or with --replace
   juce-oracle-<label>.tar.gz   the whole output directory of one platform
   manifest-<label>.json        that platform's manifest, for downloading without unpacking
   cross-platform.json          which output files differ between platforms (ideally none)
-  release.json                 tag, scenario-set hash, JUCE tag/commit, oracle commit, assets
+  release.json                 tag, scenario-set hash and SYRP commit, JUCE tag/commit, oracle commit, assets
 """
 import argparse
 import json
@@ -44,6 +44,9 @@ def load_platforms(artifacts: Path):
     hashes = {p[2]["scenario_set"]["hash"] for p in platforms}
     if len(hashes) != 1:
         raise SystemExit(f"platforms ran different scenario sets: {sorted(hashes)}")
+    commits = {p[2]["scenario_set"].get("commit") for p in platforms}
+    if len(commits) != 1:
+        raise SystemExit(f"platforms ran scenarios from different commits: {sorted(map(str, commits))}")
     return platforms
 
 
@@ -155,7 +158,8 @@ def main() -> int:
 
     notes = (
         f"Reference outputs from JUCE {first['juce']['tag']} ({first['juce']['commit']}) for scenario set "
-        f"`{set_hash}` ({first['scenario_set']['count']} scenarios), oracle commit "
+        f"`{set_hash}` ({first['scenario_set']['count']} scenarios), from SYRP commit "
+        f"`{first['scenario_set'].get('commit') or 'unknown'}`, oracle commit "
         f"`{first['oracle'].get('commit') or 'unknown'}`.\n\n"
         + "\n".join(f"- {label}: {json.dumps(m['summary'], sort_keys=True)}" for label, _, m in platforms)
         + f"\n\nCross-platform outputs identical: {cross['identical']}.\n"

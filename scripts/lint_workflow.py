@@ -26,6 +26,14 @@ def main() -> int:
             if not re.fullmatch(r"actions/[A-Za-z0-9_.-]+@[0-9a-f]{40}", uses):
                 problems.append(f"{name}: '{uses}' is not a GitHub-owned action pinned to a commit SHA")
 
+            inputs = step.get("with", {})
+            if uses.startswith("actions/checkout@") and "SYRP_REPOSITORY" in str(inputs.get("repository", "")):
+                if inputs.get("ref") != "${{ needs.resolve.outputs.sha }}" or "resolve" not in str(job.get("needs", "")):
+                    problems.append(f"{name}: SYRP must be checked out at the commit the resolve job found")
+
+    if "sha" not in jobs.get("resolve", {}).get("outputs", {}):
+        problems.append("no resolve job with the SYRP commit as output 'sha'")
+
     build = jobs.get("build", {})
     oses = build.get("strategy", {}).get("matrix", {}).get("include", [])
     runners = " ".join(str(o.get("os", "")) for o in oses)
@@ -36,6 +44,8 @@ def main() -> int:
     build_text = yaml.safe_dump(build)
     if "run-all" not in build_text:
         problems.append("build job does not run every scenario (run-all)")
+    if "--scenarios-commit" not in build_text:
+        problems.append("build job does not record the SYRP commit (--scenarios-commit)")
     if "ctest" not in build_text:
         problems.append("build job does not run ctest")
     if "upload-artifact" not in build_text:

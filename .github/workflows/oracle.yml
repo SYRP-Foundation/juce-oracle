@@ -39,7 +39,25 @@ defaults:
     shell: bash
 
 jobs:
+  resolve:
+    # The builds start at different times, so they must not each look up a branch that moves.
+    name: resolve the SYRP commit
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Resolve the SYRP ref to a commit
+        id: commit
+        env:
+          GH_TOKEN: ${{ secrets.SYRP_READ_TOKEN || github.token }}
+        run: |
+          sha=$(gh api "repos/$SYRP_REPOSITORY/commits/$SYRP_REF" --jq .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "SYRP scenarios from \`$SYRP_REF\`: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: resolve
     name: build (${{ matrix.label }})
     strategy:
       fail-fast: false
@@ -65,7 +83,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ env.SYRP_REPOSITORY }}
-          ref: ${{ env.SYRP_REF }}
+          ref: ${{ needs.resolve.outputs.sha }}
           path: syrp
           # SYRP_READ_TOKEN: a read-only token for SYRP, needed only while SYRP is private.
           token: ${{ secrets.SYRP_READ_TOKEN || github.token }}
@@ -105,7 +123,8 @@ jobs:
           dist/bin/juce-oracle run-all syrp/parity/scenarios \
             --out "oracle-out/${{ matrix.label }}" \
             --label "${{ matrix.label }}" \
-            --oracle-commit "${{ github.sha }}"
+            --oracle-commit "${{ github.sha }}" \
+            --scenarios-commit "${{ needs.resolve.outputs.sha }}"
           code=$?
           set -e
           python scripts/verify_output.py "oracle-out/${{ matrix.label }}" --scenarios syrp/parity/scenarios
@@ -128,6 +147,42 @@ jobs:
           name: oracle-${{ matrix.label }}
           path: oracle-out/${{ matrix.label }}
           if-no-files-found: error
+
+  sanitize:
+    name: sanitizers (linux-x64)
+    needs: resolve
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out juce-oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out SYRP parity scenarios
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SYRP_REPOSITORY }}
+          ref: ${{ needs.resolve.outputs.sha }}
+          path: syrp
+          token: ${{ secrets.SYRP_READ_TOKEN || github.token }}
+          sparse-checkout: parity/scenarios
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfreetype-dev libfontconfig1-dev
+
+      - name: Configure (fetches JUCE 9.0.4)
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer"
+          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer"
+          "-DJUCE_ORACLE_SCENARIOS_DIR=${GITHUB_WORKSPACE}/syrp/parity/scenarios"
+
+      - name: Build
+        run: cmake --build build --parallel 4
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
 
   publish:
     needs: build

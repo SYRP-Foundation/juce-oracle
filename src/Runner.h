@@ -20,6 +20,7 @@ struct RunOptions
     juce::File outputDirectory;
     juce::String platformLabel; // e.g. "linux-x64"; recorded in the manifest only
     juce::String oracleCommit;  // this repository's commit, recorded in the manifest only
+    juce::String scenariosCommit; // the commit the scenarios come from, recorded in the manifest only
     bool strict = false;
     bool replaceOutput = false; // allow replacing an existing oracle output directory
 };

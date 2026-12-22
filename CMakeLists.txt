@@ -44,6 +44,7 @@ target_sources(juce-oracle PRIVATE
     src/kinds/KeyFileKind.cpp
     src/kinds/MidiKinds.cpp
     src/kinds/Mp3FormatKind.cpp
+    src/kinds/OpusFormatKind.cpp
     src/kinds/SelfTestKind.cpp
     src/kinds/ValueTreeListenerKind.cpp
     src/kinds/WavFormatKind.cpp)
@@ -59,7 +60,7 @@ target_compile_definitions(juce-oracle PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_LOAD_CURL_SYMBOLS_LAZILY=0
     JUCE_STANDALONE_APPLICATION=1
-    # Only the WAV, AIFF, FLAC and MP3 codecs are used.
+    # Only the WAV, AIFF, FLAC, MP3 and Opus codecs are used (JUCE builds Opus by default).
     JUCE_USE_OGGVORBIS=0
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_USE_LAME_AUDIO_FORMAT=0
