@@ -32,9 +32,9 @@ To reuse an existing JUCE clone, add `-DFETCHCONTENT_SOURCE_DIR_JUCE=/path/to/JU
 pinned commit).
 
 The runner links `juce_core`, `juce_events`, `juce_data_structures`, `juce_cryptography`,
-`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics` and `juce_audio_formats` (WAV, AIFF, FLAC, MP3, Opus
-and Ogg Vorbis codecs) only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI or
-audio-device module is linked, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
+`juce_product_unlocking`, `juce_graphics`, `juce_audio_basics`, `juce_audio_formats` (WAV, AIFF, FLAC, MP3, Opus
+and Ogg Vorbis codecs), `juce_audio_devices` and `juce_audio_processors_headless` only. It is a headless console app: curl, web views and the splash screen are disabled, and no GUI
+module is linked and ALSA is off, so on Linux no ALSA, X11, GTK, WebKit or curl headers are needed (JUCE's
 configure step probes for them and prints "not found"; that is harmless). On Linux, `juce_graphics` and
 JUCE's build-time helper tool (`juceaide`, built during configure) do need the freetype and fontconfig
 headers: `sudo apt-get install libfreetype-dev libfontconfig1-dev`.
@@ -118,6 +118,11 @@ its explicit `"kind"` field if it has one.
 | `gfx/colours` | Looks names up with `Colours::findColourForName`; `found` is false when JUCE gave the default back. | `result.json` |
 | `gfx/images` | Decodes image files, and applies `ImageConvolutionKernel`, `DropShadowEffect` and `GlowEffect`; records every pixel. | `result.json` |
 | `gfx/paths` | Makes `Path` shapes and `PathStrokeType` outlines and records their flattened lines. | `result.json` |
+| `gfx/render` | Draws clips, transforms, colours and gradients on an image with the software renderer; records every pixel. | `result.json` |
+| `processors/plugin-list` | Writes `PluginDescription`s as XML and loads them back. | `result.json` |
+| `devices/midi_collector` | Feeds a `MidiMessageCollector` and takes blocks from it in real time. | `result.json` (varies by run) |
+| `devices/playback` | Renders `AudioTransportSource`, alone or through an `AudioSourcePlayer`, without a device. | `result.json` |
+| `devices/state_xml` | Runs an `AudioDeviceManager` with devices the harness made up; records its state XML and what it restores. | `result.json` |
 | `oracle/selftest` | Harness self-test (fixtures only): a triangle-wave WAV and a JSON summary. | `signal.wav`, `summary.json` |
 
 `result.json` for `state/value_tree/listener` holds `observed` (the calls in the order JUCE made them;
@@ -172,6 +177,13 @@ What to know when reading them:
   except on Windows and with sanitizers the child has 4 GB of address space. Text that is not UTF-8 is
   `{"utf8": hex}`, and `large_binary` and `large_array` summarise values too large to list. The address JUCE writes for an object is recorded as
   `(address)`. Gzip bytes depend on the compressor, so compare them after decompression.
+- **Rendering.** `rows` has unpremultiplied ARGB as `getPixelAt` gives it, and `premultiplied_rows` the stored pixels
+  as ARGB, whatever their order in memory.
+- **MIDI collector.** Times are milliseconds from the start and events are `[bytes, offset]`. `called_at` is when the
+  call was really made: offsets follow the clock, so compare them within that lateness.
+- **Playback.** Change messages are counted after the other values of a step or block were read.
+- **Device state.** After a `devices` step with `"announced": true` the device type tells the manager about the new
+  list, as JUCE's own types do. No platform device type is registered, and ALSA and JACK are not compiled in.
 - **Key files.** Every step runs in a child process; `"crashed": true` or `"timed_out": true` replaces its
   answer if JUCE ends or never returns. `generated.json` holds each text with the clock (milliseconds) just
   before and after the call. The dates in a text are in the machine's time zone (UTC in CI). A text cannot be

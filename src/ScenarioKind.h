@@ -62,7 +62,8 @@ ScenarioKind* findKind (const std::vector<std::unique_ptr<ScenarioKind>>& kinds,
 /** For kinds that only observe: writes result.json with the scenario id, kind, JUCE tag and the records
     in "observed", then compares nothing and passes. */
 Outcome writeObservations (const juce::var& scenario, const juce::String& kind,
-                           const juce::Array<juce::var>& observed, OutputSink& sink);
+                           const juce::Array<juce::var>& observed, OutputSink& sink,
+                           OutputStability stability = OutputStability::fixed);
 
 // Factories, one per kind (each defined next to its kind).
 std::unique_ptr<ScenarioKind> makeValueTreeListenerKind();
@@ -89,6 +90,11 @@ std::unique_ptr<ScenarioKind> makeKeyFileKind();
 std::unique_ptr<ScenarioKind> makeColoursKind();
 std::unique_ptr<ScenarioKind> makeImagesKind();
 std::unique_ptr<ScenarioKind> makePathsKind();
+std::unique_ptr<ScenarioKind> makeRenderKind();
+std::unique_ptr<ScenarioKind> makePluginListKind();
+std::unique_ptr<ScenarioKind> makeMidiCollectorKind();
+std::unique_ptr<ScenarioKind> makePlaybackKind();
+std::unique_ptr<ScenarioKind> makeDeviceStateKind();
 std::unique_ptr<ScenarioKind> makeStateFormatsKind();
 
 /** Observes one "state/formats" step, read from a file holding { "step", "source", "fill", "first" }, and keeps

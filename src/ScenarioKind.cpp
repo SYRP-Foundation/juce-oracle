@@ -38,6 +38,11 @@ std::vector<std::unique_ptr<ScenarioKind>> makeAllKinds()
     kinds.push_back (makeColoursKind());
     kinds.push_back (makeImagesKind());
     kinds.push_back (makePathsKind());
+    kinds.push_back (makeRenderKind());
+    kinds.push_back (makePluginListKind());
+    kinds.push_back (makeMidiCollectorKind());
+    kinds.push_back (makePlaybackKind());
+    kinds.push_back (makeDeviceStateKind());
     kinds.push_back (makeStateFormatsKind());
     kinds.push_back (makeSelfTestKind());
     // New kinds: add one line here and the source file to CMakeLists.txt.
@@ -45,7 +50,7 @@ std::vector<std::unique_ptr<ScenarioKind>> makeAllKinds()
 }
 
 Outcome writeObservations (const juce::var& scenario, const juce::String& kind,
-                           const juce::Array<juce::var>& observed, OutputSink& sink)
+                           const juce::Array<juce::var>& observed, OutputSink& sink, OutputStability stability)
 {
     auto result = makeObject();
     set (result, "id", scenario["id"]);
@@ -53,7 +58,7 @@ Outcome writeObservations (const juce::var& scenario, const juce::String& kind,
     set (result, "juce_tag", JUCE_ORACLE_JUCE_TAG);
     set (result, "observed", observed);
 
-    if (! sink.writeJson ("result.json", result, JsonLayout::numbersOnOneLine))
+    if (! sink.writeJson ("result.json", result, JsonLayout::numbersOnOneLine, stability))
         return Outcome::error (sink.getLastError());
     return Outcome::pass();
 }

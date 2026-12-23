@@ -23,6 +23,11 @@ set(JUCE_ORACLE_TESTS
     b2_paths_are_flattened_and_stroked
     b2_state_formats_are_written_and_read
     b2_state_formats_survive_a_crash
+    b2_render_draws_clips_and_gradients
+    b2_plugin_descriptions_are_written_and_loaded
+    b2_midi_collector_places_messages
+    b2_playback_records_blocks_and_state
+    b2_device_state_is_written_and_restored
     b2_colour_names_are_looked_up
     b2_midi_files_are_read_and_written
     b2_ump_conversions_are_recorded

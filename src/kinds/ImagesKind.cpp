@@ -2,31 +2,14 @@
 // Scenario kind "gfx/images": decoded image files, convolution kernels, and the shadow and glow effects.
 #include "Hashing.h"
 #include "InputFiles.h"
+#include "Pixels.h"
 #include "ScenarioKind.h"
 #include "Steps.h"
-
-#include <juce_graphics/juce_graphics.h>
 
 namespace oracle
 {
 namespace
 {
-constexpr int maxSide = 1024;
-
-juce::Colour asColour (const juce::var& v, const juce::String& what)
-{
-    const auto text = fields::asString (v, what);
-    if (text.length() != 8 || ! text.containsOnly ("0123456789abcdef"))
-        throw ScenarioError (what + " must be 8 lowercase hex digits (ARGB)");
-    return juce::Colour ((juce::uint32) text.getHexValue64());
-}
-
-/** Images made here are software images on every platform, so that JUCE's own code does the drawing. */
-juce::Image makeImage (int width, int height)
-{
-    return { juce::Image::ARGB, width, height, true, juce::SoftwareImageType() };
-}
-
 juce::Image makeSource (const juce::var& source)
 {
     if (fields::asString (source["format"], "format") != "argb")
@@ -52,7 +35,7 @@ juce::Image makeSource (const juce::var& source)
     return image;
 }
 
-/** "rows" has one string per row from the top: each pixel's unpremultiplied ARGB, separated by spaces. */
+/** "rows" holds each pixel's unpremultiplied ARGB. */
 juce::var describeImage (const juce::Image& image)
 {
     auto answer = makeObject();
@@ -69,15 +52,7 @@ juce::var describeImage (const juce::Image& image)
         return answer;
     }
 
-    juce::Array<juce::var> rows;
-    for (int y = 0; y < image.getHeight(); ++y)
-    {
-        juce::StringArray row;
-        for (int x = 0; x < image.getWidth(); ++x)
-            row.add (juce::String::toHexString ((int) image.getPixelAt (x, y).getARGB()).paddedLeft ('0', 8));
-        rows.add (row.joinIntoString (" "));
-    }
-    set (answer, "rows", rows);
+    set (answer, "rows", pixelRows (image, [&] (int x, int y) { return image.getPixelAt (x, y).getARGB(); }));
     return answer;
 }
 

@@ -404,6 +404,73 @@ def b2_state_formats_survive_a_crash(c: Ctx):
     check(after["read"] == [{"type": "T", "properties": []}], f"{after}")
 
 
+def b2_render_draws_clips_and_gradients(c: Ctx):
+    def case(name, *calls):
+        return {"name": name, "width": 4, "height": 2, "calls": [{"call": k, "args": a} for k, *a in calls]}
+    _, _, seen = run_one(c, "b2_render", {"id": "gfx/render/all", "cases": [
+        case("clip", ("addTransform", 1, 0, 1, 0, 1, 0), ("reduceClipRegion", 0, 1, 2, 1), ("setColour", "80ff0000"), ("fillAll",)),
+        case("gradient", ("setGradientFill", "ff000000", 0, 0, "ffffffff", 4, 0, False), ("fillAll",))]})
+    # Only the clipped pixels, moved by one; stored premultiplied.
+    top, bottom = (r.split() for r in seen[0]["premultiplied_rows"])
+    clear = "00000000"
+    check(top == [clear] * 4 and bottom[0] == bottom[3] == clear and bottom[1] == bottom[2], f"{seen[0]}")
+    red = [int(seen[0][rows][1].split()[1][2:4], 16) for rows in ("premultiplied_rows", "rows")]
+    check(bottom[1][:2] == "80" and bottom[1][4:] == "0000" and red[0] in (127, 128) and red[1] >= 250, f"{seen[0]}")
+    greys = [int(p[2:4], 16) for p in seen[1]["rows"][0].split()]
+    check(greys == sorted(greys) and greys[0] < 64 < 192 < greys[3], f"{greys}")
+
+
+def b2_plugin_descriptions_are_written_and_loaded(c: Ctx):
+    step = {"op": "describe", "name": "a", "plugin_name": "A & B", "descriptive_name": "D", "format_name": "VST3", "category": "Fx",
+            "manufacturer": "M", "version": "1", "file_or_identifier": "/a", "file_mod_time_ms": 1700000000123,
+            "info_update_time_ms": 5, "deprecated_uid": 1, "uid": -2, "is_instrument": True, "num_input_channels": 1,
+            "num_output_channels": 2, "has_shared_container": True, "has_ara_extension": False}
+    _, _, (seen,) = run_one(c, "b2_plugin_list", {"id": "processors/plugin-list/all", "steps": [step]})
+    attributes = dict(map(tuple, seen["attributes"]))
+    check(attributes["name"] == "A & B" and "A &amp; B" in seen["text"] and seen["text"].count("<") == 2, f"{seen}")
+    check(seen["load_from_xml"] is True and seen["loaded_fields_equal"] is True and "changed_fields" not in seen, f"{seen}")
+
+
+def b2_midi_collector_places_messages(c: Ctx):
+    _, entry, seen = run_one(c, "b2_collector", {"id": "devices/midi_collector/all", "steps": [
+        {"op": "reset", "at": 0, "rate": 48000}, {"op": "block", "at": 100, "frames": 4800},
+        {"op": "add", "at": 110, "note": 60, "stamp": 150}, {"op": "block", "at": 200, "frames": 4800}]})
+    check(all(o["varies_by_run"] is True for o in entry["outputs"]), f"{entry}")
+    check(all(s["called_at"] >= s["at"] for s in seen) and seen[1]["events"] == [["b00764", 5]], f"{seen}")
+    # A busy machine may be late, and the offset moves with it, so only the block and the event are certain.
+    check(sorted(e[0] for e in seen[3]["events"]) == ["903c64", "b00764"], f"{seen}")
+    check(all(0 <= e[1] < 4800 for e in seen[3]["events"]), f"{seen}")
+
+
+def b2_playback_records_blocks_and_state(c: Ctx):
+    source = {"op": "source", "frames": 6, "correct_for": 0, "looping": False}
+    steps = [source, {"op": "prepare", "block": 4, "rate": 1000}, {"op": "start"}, {"op": "render", "frames": 4, "blocks": 2}]
+    _, _, seen = run_one(c, "b2_playback", {"id": "devices/playback/all", "steps": steps})
+    check(seen[2]["is_playing"] is True and seen[2]["change_messages"] == 1 and seen[2]["length_in_seconds"] == 0.006, f"{seen[2]}")
+    first, second = seen[3]["blocks"]
+    check([x * 65536 for x in first["samples_f32"] + second["samples_f32"]] == [1, 2, 3, 4, 5, 6, 0, 0], f"{seen[3]}")
+    check(first["next_read_position"] == 4 and first["is_playing"] and second["has_stream_finished"], f"{seen[3]}")
+    # The player gets the gain when there is one.
+    _, _, played = run_one(c, "b2_player", {"id": "devices/playback/player", "steps": [
+        {"op": "player"}, source, {"op": "set_gain", "gain": 0}, *steps[1:]]})
+    check(played[-1]["blocks"][1]["samples_f32"] == [0] * 4 and played[-1]["blocks"][0]["next_read_position"] == 4, f"{played[-1]}")
+
+
+def b2_device_state_is_written_and_restored(c: Ctx):
+    def devices(announced, *names):
+        return {"op": "devices", "announced": announced, "list": [{"name": n, "inputs": 2, "outputs": 4} for n in names]}
+    start = {"op": "initialise", "inputs": 2, "outputs": 2, "saved": False, "select_default": True}
+    _, _, seen = run_one(c, "b2_device_state", {"id": "devices/state_xml/all", "steps": [
+        devices(True, "One", "Two"), start,
+        {"op": "setup", "device": "Two", "rate": 48000, "buffer": 128, "inputs": "01", "outputs": "1100", "chosen": True},
+        start, {**start, "saved": True}, devices(False, "One"), devices(True, "One")]})
+    chosen = {"name": "Two", "sample_rate": 48000, "buffer_size": 128, "active_inputs": "01", "active_outputs": "1100"}
+    check(seen[0]["device"] is None and seen[1]["device"]["name"] == seen[3]["device"]["name"] == "One", f"{seen}")
+    check(seen[2]["device"] == seen[4]["device"] == chosen and 'audioOutputDeviceName="Two"' in seen[2]["state_xml"], f"{seen}")
+    # A device that is gone stays current until the manager is told.
+    check(seen[5]["device"] == chosen and seen[6]["device"]["name"] == "One", f"{seen[5:]}")
+
+
 def b2_colour_names_are_looked_up(c: Ctx):
     src = write_scenario(c.fresh("b2_colours_src"), {"id": "gfx/colours/names", "names": ["lime", "black"], "steps": [
         {"op": "colour_for_name", "each": "names"}, {"op": "colour_for_name", "args": ["not a colour"]}]})
@@ -468,6 +535,12 @@ def b2_mistyped_fields_are_errors(c: Ctx):
         "formats/sampler/no_sounds": {"steps": [{"op": "render"}]},
         "gfx/images/no_kernel": {"steps": [{"op": "convolve", "size": 3}]},
         "gfx/images/outside": {"steps": [{"op": "decode", "file": "inputs/../secret.png"}]},
+        "gfx/render/unknown_call": {"cases": [{"name": "a", "width": 1, "height": 1, "calls": [{"call": "drawBlob", "args": []}]}]},
+        "processors/plugin-list/no_fields": {"steps": [{"op": "describe", "name": "a"}]},
+        "devices/midi_collector/unknown_op": {"steps": [{"op": "flush", "at": 0}]},
+        "devices/playback/late_player": {"steps": [{"op": "start"}, {"op": "player"}]},
+        "devices/state_xml/bad_channels": {"steps": [{"op": "setup", "device": "a", "rate": 48000, "buffer": 64, "inputs": "2",
+                                                      "outputs": "1", "chosen": True}]},
         "gfx/paths/unknown_call": {"scales": [1], "shapes": [{"name": "a", "calls": [{"call": "addBlob", "args": []}]}]},
         "gfx/paths/too_few_arguments": {"scales": [1], "shapes": [{"name": "a", "calls": [{"call": "lineTo", "args": [1]}]}]},
         "formats/opus/unknown_op": {"steps": [{"op": "transcode"}]},

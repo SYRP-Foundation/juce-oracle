@@ -40,6 +40,7 @@ target_sources(juce-oracle PRIVATE
     src/kinds/ChildStep.cpp
     src/kinds/ColoursKind.cpp
     src/kinds/CryptoKinds.cpp
+    src/kinds/DeviceKinds.cpp
     src/kinds/FlacFormatKind.cpp
     src/kinds/FormatManagerKind.cpp
     src/kinds/ImagesKind.cpp
@@ -48,6 +49,8 @@ target_sources(juce-oracle PRIVATE
     src/kinds/MidiKinds.cpp
     src/kinds/Mp3FormatKind.cpp
     src/kinds/PathsKind.cpp
+    src/kinds/PluginListKind.cpp
+    src/kinds/RenderKind.cpp
     src/kinds/SamplerKind.cpp
     src/kinds/SelfTestKind.cpp
     src/kinds/StateFormatsKind.cpp
@@ -72,12 +75,17 @@ target_compile_definitions(juce-oracle PRIVATE
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_USE_LAME_AUDIO_FORMAT=0
     JUCE_USE_WINDOWS_MEDIA_FORMAT=0
+    # Device scenarios bring a device of their own. Without ALSA the build needs no headers for it.
+    JUCE_ALSA=0
+    JUCE_JACK=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_MODAL_LOOPS_PERMITTED=0)
 
 target_link_libraries(juce-oracle
     PRIVATE
+        juce::juce_audio_devices
         juce::juce_audio_formats
+        juce::juce_audio_processors_headless
         juce::juce_core
         juce::juce_events
         juce::juce_data_structures
