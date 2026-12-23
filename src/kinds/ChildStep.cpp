@@ -7,11 +7,11 @@ namespace oracle
 {
 namespace
 {
-juce::uint32 stepTimeLimitMs()
+juce::uint32 withTestLimit (juce::uint32 limit)
 {
     // The variable is for the harness's own tests, which should not wait for the real limit.
     const auto shortened = juce::SystemStats::getEnvironmentVariable ("JUCE_ORACLE_TEST_STEP_LIMIT_MS", {}).getIntValue();
-    return shortened > 0 ? (juce::uint32) shortened : 90000u;
+    return shortened > 0 ? (juce::uint32) shortened : limit;
 }
 
 juce::var flag (const juce::String& name)
@@ -22,7 +22,8 @@ juce::var flag (const juce::String& name)
 }
 } // namespace
 
-ChildStep::ChildStep (juce::StringArray arguments)
+ChildStep::ChildStep (juce::StringArray arguments, juce::uint32 timeLimitMs)
+    : limit (withTestLimit (timeLimitMs))
 {
     arguments.insert (0, juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName());
     if (! process.start (arguments, juce::ChildProcess::wantStdOut))
@@ -37,7 +38,6 @@ ChildStep::~ChildStep()
 
 juce::var ChildStep::finish()
 {
-    const auto limit = stepTimeLimitMs();
     const auto elapsed = juce::Time::getMillisecondCounter() - started;
     if (! process.waitForProcessToFinish (elapsed < limit ? (int) (limit - elapsed) : 0))
     {

@@ -117,6 +117,13 @@ int main (int argc, char* argv[])
         return oracle::runKeyFileStep (cwd.getChildFile (args[0]));
     }
 
+    if (command == "path-stroke-step") // internal: see runPathStrokeStep
+    {
+        if (args.size() != 1)
+            return usageError ("path-stroke-step takes a request file");
+        return oracle::runPathStrokeStep (cwd.getChildFile (args[0]));
+    }
+
     if (command != "run" && command != "run-all")
         return usageError ("unknown command '" + command + "'");
 

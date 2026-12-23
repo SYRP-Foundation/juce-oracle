@@ -3,6 +3,7 @@
 // what RSAKey's text form and applyToValue give. Written against the public API and its documentation only.
 #include "Fields.h"
 #include "ScenarioKind.h"
+#include "Steps.h"
 
 #include <juce_cryptography/juce_cryptography.h>
 
@@ -10,35 +11,6 @@ namespace oracle
 {
 namespace
 {
-/** Runs each step with a function that fills in its record. */
-template <typename RunStep>
-Outcome runSteps (const juce::var& scenario, const juce::String& kind, OutputSink& sink, RunStep&& runStep)
-{
-    juce::Array<juce::var> observed;
-    juce::String where = "steps";
-
-    try
-    {
-        const auto steps = fields::asArray (scenario["steps"], "steps");
-        for (int i = 0; i < steps.size(); ++i)
-        {
-            where = "steps[" + juce::String (i) + "]";
-            const auto op = fields::asString (steps[i]["op"], "op");
-            auto record = makeObject();
-            for (const auto& field : fields::asObject (steps[i], "step"))
-                set (record, field.name.toString(), field.value);
-            runStep (op, steps[i], record);
-            observed.add (record);
-        }
-    }
-    catch (const ScenarioError& e)
-    {
-        return Outcome::error (where + ": " + e.message());
-    }
-
-    return writeObservations (scenario, kind, observed, sink);
-}
-
 class BlowFishKind final : public ScenarioKind
 {
 public:

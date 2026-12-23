@@ -12,6 +12,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,7 +74,8 @@ def b1_lists_supported_kinds(c: Ctx):
     check(kinds["state/value_tree/listener"]["outputs"] == ["result.json"], "listener kind outputs")
     for prefix in ("maths/big_integer", "formats/wav", "formats/aiff", "formats/flac", "crypto/blow_fish",
                    "crypto/rsa_key", "unlock/key_file", "formats/mp3", "midi/midi_file", "midi/ump",
-                   "gfx/colours", "formats/opus"):
+                   "gfx/colours", "formats/opus",
+                   "formats/ogg", "formats/manager", "formats/sampler", "gfx/images", "gfx/paths"):
         check(prefix in kinds, f"{prefix} missing from {sorted(kinds)}")
 
 
@@ -104,7 +106,7 @@ def b2_value_tree_listener_fixtures_run(c: Ctx):
 
 def observed(out: Path, entry: dict) -> list:
     check(entry["status"] == "pass", f"{entry}")
-    return json.loads((out / entry["outputs"][0]["path"]).read_text(encoding="utf-8"))["observed"]
+    return json.loads((out / next(o["path"] for o in entry["outputs"] if o["path"].endswith("/result.json"))).read_text(encoding="utf-8"))["observed"]
 
 
 def write_scenario(root: Path, scenario: dict) -> Path:
@@ -262,6 +264,93 @@ def b2_opus_writes_the_tone(c: Ctx):
     check(unlisted["quality_supported"] is False and "read" not in unlisted, f"{unlisted}")
 
 
+def run_one(c: Ctx, name: str, scenario: dict, inputs: dict = {}, env=None):
+    """Runs one scenario with files beside it; returns its output directory, manifest entry and observations."""
+    src = write_scenario(c.fresh(f"{name}_src"), scenario)
+    for file, data in inputs.items():
+        (src.parent / "inputs").mkdir(exist_ok=True)
+        (src.parent / "inputs" / file).write_bytes(data)
+    out = c.fresh(name)
+    c.run("run", src, "--out", out, env=env)
+    entry = json.loads((out / "manifest.json").read_text())["scenarios"][0]
+    return out / "scenarios" / scenario["id"], entry, observed(out, entry)
+
+
+def wav16(channels: list, rate: int) -> bytes:
+    frames = b"".join(struct.pack(f"<{len(channels)}h", *f) for f in zip(*channels))
+    n = len(channels)
+    return (b"RIFF" + struct.pack("<I", 36 + len(frames)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, n, rate, rate * n * 2, n * 2, 16)
+            + b"data" + struct.pack("<I", len(frames)) + frames)
+
+
+def b2_ogg_keeps_the_file_it_wrote(c: Ctx):
+    step = {"op": "write", "sample_rate": 44100, "channels": 1, "frames": 6000, "quality": 8}
+    out, entry, (written,) = run_one(c, "b2_ogg", {"id": "formats/ogg/tone", "steps": [step]})
+    check(written["read"]["length_in_samples"] == 6000, f"{written['read']['length_in_samples']}")
+    worst = max(abs(s - 0.5 * math.sin(2 * math.pi * 1000 * i / 44100)) for i, s in enumerate(written["read"]["samples_f32"][0]))
+    check(worst < 0.05, f"off by {worst}")
+    # The file is there for SYRP to decode, but has a random number in it, so only its presence is compared.
+    check((out / written["written_file"]).read_bytes()[:4] == b"OggS", "not an Ogg file")
+    varies = {o["path"].rsplit("/", 1)[1]: o.get("varies_by_run", False) for o in entry["outputs"]}
+    check(varies == {"written_0.ogg": True, "result.json": False}, f"{varies}")
+
+
+def b2_format_manager_opens_by_path_and_stream(c: Ctx):
+    data = wav16([[0, 8192, 16384, -16384]], 48000)
+    steps = [{"op": "open", "file": "inputs/a.wav", "via": "path"}, {"op": "open", "file": "inputs/a.aiff", "via": "path"},
+             {"op": "open", "file": "inputs/a.aiff", "via": "stream"},
+             {"op": "subsection", "file": "inputs/a.wav", "start": 1, "length": 2, "ranges": [[-1, 4]]}]
+    _, _, seen = run_one(c, "b2_manager", {"id": "formats/manager/open", "steps": steps}, {"a.wav": data, "a.aiff": data})
+    check([s.get("format_name") for s in seen[:3]] == ["WAV file", None, "WAV file"], f"{seen[:3]}")
+    check([s["read"]["opened"] for s in seen[:3]] == [True, False, True], f"{seen[:3]}")
+    section = seen[3]["read"]
+    check(section["length_in_samples"] == 2 and section["ranges"][0]["samples_f32"] == [[0, 0.25, 0.5, 0]], f"{section}")
+
+
+def b2_sampler_renders_notes(c: Ctx):
+    sound = {"file": "inputs/a.wav", "notes": [60, 60], "root": 60, "attack": 0, "release": 0, "max_seconds": 1}
+    step = {"op": "render", "sounds": [sound], "voices": 1, "sample_rate": 48000, "outputs": 2, "frames": 8, "block": 5}
+    _, _, seen = run_one(c, "b2_sampler", {"id": "formats/sampler/notes", "steps": [
+        {**step, "events": [[2, "on", 60, 0.75]]}, {**step, "events": [[0, "on", 61, 1]]}]}, {"a.wav": wav16([[16384] * 64], 48000)})
+    # Exactly at its frame and at its velocity, on both outputs; a note no sound has is silent.
+    check(seen[0]["samples_f32"] == [[0, 0] + [0.375] * 6] * 2, f"{seen[0]['samples_f32']}")
+    check(seen[1]["samples_f32"] == [[0] * 8] * 2, f"{seen[1]['samples_f32']}")
+
+
+def b2_images_are_decoded_and_filtered(c: Ctx):
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(bytes([0, 255, 0, 0, 0, 0, 0]))) + chunk(b"IEND", b""))
+    source = {"width": 3, "height": 2, "format": "argb", "fill": [{"rect": [0, 0, 1, 1], "argb": "ff102030"}]}
+    _, _, seen = run_one(c, "b2_images", {"id": "gfx/images/all", "steps": [
+        {"op": "decode", "file": "inputs/a.png"}, {"op": "decode", "file": "inputs/b.png"},
+        {"op": "convolve", "size": 3, "values": [[0, 0, 0], [0, 1, 0], [0, 0, 0]], "source": source},
+        {"op": "effect", "effect": "drop_shadow", "colour": "ff000000", "radius": 0, "offset": [1, 1], "source": source}]},
+        {"a.png": png, "b.png": b"not an image"})
+    check(seen[0]["rows"] == ["ffff0000 ff000000"], f"{seen[0]}")
+    check(seen[1]["loaded"] is False and "rows" not in seen[1], f"{seen[1]}")
+    check(seen[2]["rows"] == ["ff102030 00000000 00000000", "00000000 00000000 00000000"], f"{seen[2]}")
+    check(seen[3]["rows"] == ["ff102030 00000000 00000000", "00000000 ff000000 00000000"], f"{seen[3]}")
+
+
+def b2_paths_are_flattened_and_stroked(c: Ctx):
+    line = [{"call": "startNewSubPath", "args": [10, 20]}, {"call": "lineTo", "args": [40, 20]}]
+    stroke = {"path": "line", "thickness": 4, "joint": "mitered", "cap": "butt"}
+    _, _, seen = run_one(c, "b2_paths", {"id": "gfx/paths/all", "scales": [1, 2], "paths": {"line": line},
+                                         "shapes": [{"name": "triangle", "calls": [{"call": "addTriangle", "args": [0, 0, 8, 0, 0, 8]}]}],
+                                         "strokes": [{**stroke, "name": "plain"}, {**stroke, "name": "endless", "dashes": [0, 0]}]},
+                         env={"JUCE_ORACLE_TEST_STEP_LIMIT_MS": "1000"})
+    check([(s["path"], s.get("stroke"), s["scale"]) for s in seen] == [
+        ("triangle", None, 1), ("triangle", None, 2), ("line", "plain", 1), ("line", "plain", 2),
+        ("line", "endless", 1), ("line", "endless", 2)], f"{seen}")
+    check(seen[1]["lines"] == [[0, 0, 16, 0, 0], [16, 0, 0, 16, 0], [0, 16, 0, 0, 1]], f"{seen[1]}")
+    corners = {(x, y) for l in seen[2]["lines"] for x, y in (l[:2], l[2:4])}
+    check(corners == {(10, 18), (40, 18), (40, 22), (10, 22)}, f"{seen[2]}")
+    # JUCE does not come back from dashes that have no length.
+    check(all(s.get("timed_out") is True and "lines" not in s for s in seen[4:]), f"{seen[4:]}")
+
+
 def b2_colour_names_are_looked_up(c: Ctx):
     src = write_scenario(c.fresh("b2_colours_src"), {"id": "gfx/colours/names", "names": ["lime", "black"], "steps": [
         {"op": "colour_for_name", "each": "names"}, {"op": "colour_for_name", "args": ["not a colour"]}]})
@@ -321,6 +410,13 @@ def b2_mistyped_fields_are_errors(c: Ctx):
             "metadata": {"nope": "x"}, "channels": [[0.0]]}]}]},
         "formats/aiff/unknown_field": {"op": "read", "input_hex": "464f524d", "record": ["colour"]},
         "formats/flac/unknown_op": {"steps": [{"op": "transcode"}]},
+        "formats/ogg/no_rate": {"steps": [{"op": "write", "channels": 1, "frames": 1, "quality": 0}]},
+        "formats/manager/unknown_via": {"steps": [{"op": "open", "file": "inputs/a.wav", "via": "url"}]},
+        "formats/sampler/no_sounds": {"steps": [{"op": "render"}]},
+        "gfx/images/no_kernel": {"steps": [{"op": "convolve", "size": 3}]},
+        "gfx/images/outside": {"steps": [{"op": "decode", "file": "inputs/../secret.png"}]},
+        "gfx/paths/unknown_call": {"scales": [1], "shapes": [{"name": "a", "calls": [{"call": "addBlob", "args": []}]}]},
+        "gfx/paths/too_few_arguments": {"scales": [1], "shapes": [{"name": "a", "calls": [{"call": "lineTo", "args": [1]}]}]},
         "formats/opus/unknown_op": {"steps": [{"op": "transcode"}]},
         "formats/mp3/write": {"steps": [{"op": "write"}]},
         "midi/midi_file/odd_event": {"steps": [{"op": "write", "name": "a", "type": 1, "time_format": 96,
