@@ -124,6 +124,13 @@ int main (int argc, char* argv[])
         return oracle::runPathStrokeStep (cwd.getChildFile (args[0]));
     }
 
+    if (command == "state-format-step") // internal: see runStateFormatStep
+    {
+        if (args.size() != 2)
+            return usageError ("state-format-step takes a request file and an answer file");
+        return oracle::runStateFormatStep (cwd.getChildFile (args[0]), cwd.getChildFile (args[1]));
+    }
+
     if (command != "run" && command != "run-all")
         return usageError ("unknown command '" + command + "'");
 

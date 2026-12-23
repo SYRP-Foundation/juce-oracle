@@ -50,6 +50,7 @@ target_sources(juce-oracle PRIVATE
     src/kinds/PathsKind.cpp
     src/kinds/SamplerKind.cpp
     src/kinds/SelfTestKind.cpp
+    src/kinds/StateFormatsKind.cpp
     src/kinds/ValueTreeListenerKind.cpp
     src/kinds/WavFormatKind.cpp)
 
@@ -64,6 +65,8 @@ target_compile_definitions(juce-oracle PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_LOAD_CURL_SYMBOLS_LAZILY=0
     JUCE_STANDALONE_APPLICATION=1
+    # Assertions reach the logger in Release builds too, so that a kind can record that JUCE made one.
+    JUCE_LOG_ASSERTIONS=1
     # The WAV, AIFF, FLAC, Ogg Vorbis, Opus and MP3 codecs. MP3 is off by default in JUCE; the rest are on.
     JUCE_USE_OGGVORBIS=1
     JUCE_USE_MP3AUDIOFORMAT=1
