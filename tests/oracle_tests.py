@@ -301,8 +301,11 @@ def b2_format_manager_opens_by_path_and_stream(c: Ctx):
              {"op": "open", "file": "inputs/a.aiff", "via": "stream"},
              {"op": "subsection", "file": "inputs/a.wav", "start": 1, "length": 2, "ranges": [[-1, 4]]}]
     _, _, seen = run_one(c, "b2_manager", {"id": "formats/manager/open", "steps": steps}, {"a.wav": data, "a.aiff": data})
-    check([s.get("format_name") for s in seen[:3]] == ["WAV file", None, "WAV file"], f"{seen[:3]}")
-    check([s["read"]["opened"] for s in seen[:3]] == [True, False, True], f"{seen[:3]}")
+    # A path is matched by its extension, so no format takes this one, except on macOS: JUCE registers its Core Audio
+    # format there too, and that opens AIFF names by content.
+    by_wrong_name = "CoreAudio supported file" if sys.platform == "darwin" else None
+    check([s.get("format_name") for s in seen[:3]] == ["WAV file", by_wrong_name, "WAV file"], f"{seen[:3]}")
+    check([s["read"]["opened"] for s in seen[:3]] == [True, by_wrong_name is not None, True], f"{seen[:3]}")
     section = seen[3]["read"]
     check(section["length_in_samples"] == 2 and section["ranges"][0]["samples_f32"] == [[0, 0.25, 0.5, 0]], f"{section}")
 
